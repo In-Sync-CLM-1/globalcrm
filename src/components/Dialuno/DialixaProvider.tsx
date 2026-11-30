@@ -9,11 +9,11 @@ import { Softphone, type LineState, type SoftphoneLogin } from "./softphone";
 import { SoftphonePanel } from "./SoftphonePanel";
 
 export type CallPhase =
-  | "starting"   // asking Dialixa for the call
+  | "starting"   // asking Dialuno for the call
   | "ringing"    // the caller's softphone is about to ring / is ringing
   | "incoming"   // someone is calling this extension
   | "talking"    // the softphone line is open
-  | "outcome"    // line closed (or Dialixa's own softphone is used): pick the outcome
+  | "outcome"    // line closed (or Dialuno's own softphone is used): pick the outcome
   | "failed"
   | "next";      // Next-call mode countdown
 
@@ -31,7 +31,7 @@ export interface StartHandlers {
   onAdvance?: (n: PhoneCallTarget) => void;
 }
 
-/** Where the softphone line of this tab stands; "off" = calls ring in Dialixa's own softphone. */
+/** Where the softphone line of this tab stands; "off" = calls ring in Dialuno's own softphone. */
 export type PanelLine = LineState | "off" | "other-tab";
 
 interface DialixaContextValue {
@@ -44,7 +44,7 @@ interface DialixaContextValue {
 const Ctx = createContext<DialixaContextValue>({ start: () => false, setNext: () => undefined, detach: () => undefined });
 export const useDialixa = () => useContext(Ctx);
 
-/** Dialixa rings the caller's extension within this time of a click, so that ring is answered for them. */
+/** Dialuno rings the caller's extension within this time of a click, so that ring is answered for them. */
 const RING_WAIT_MS = 45_000;
 
 /** Ajimos only: keeps the softphone line open while the caller moves between pages. */
@@ -194,13 +194,13 @@ function ActiveDialixa({ api, softphone, extension }: {
     return () => window.removeEventListener("beforeunload", warn);
   }, [talking]);
 
-  // Dialixa took the call but never rang this softphone.
+  // Dialuno took the call but never rang this softphone.
   const ringing = call?.phase === "ringing";
   useEffect(() => {
     if (!ringing) return;
     const t = window.setTimeout(() => {
       autoAnswerUntil.current = 0;
-      patch({ phase: "failed", error: "Dialixa did not ring your softphone. Try again." });
+      patch({ phase: "failed", error: "Dialuno did not ring your softphone. Try again." });
     }, RING_WAIT_MS);
     return () => window.clearTimeout(t);
   }, [ringing, patch]);
@@ -211,7 +211,7 @@ function ActiveDialixa({ api, softphone, extension }: {
     if (own) {
       if (lineRef.current !== "ready") {
         patch({ phase: "failed", error: lineRef.current === "refused"
-          ? "Dialixa refused your softphone login. Tell your administrator."
+          ? "Dialuno refused your softphone login. Tell your administrator."
           : "Your softphone is not connected. Check your internet and try again in a moment." });
         return;
       }
@@ -224,7 +224,7 @@ function ActiveDialixa({ api, softphone, extension }: {
       }
       autoAnswerUntil.current = Date.now() + RING_WAIT_MS;
     }
-    const { data, error } = await supabase.functions.invoke("dialixa-call", { body: { contactId: target.id } });
+    const { data, error } = await supabase.functions.invoke("dialuno-call", { body: { contactId: target.id } });
     const c = callRef.current;
     if (!c || c.contact?.id !== target.id || c.direction !== "outbound") return;
     if (error || !data?.ok) {
@@ -235,7 +235,7 @@ function ActiveDialixa({ api, softphone, extension }: {
     patch({ callId: data.callId });
     const after = callRef.current;
     if (after?.phase === "talking") report(data.callId, "answered");
-    // Answered elsewhere (Dialixa's own softphone or another tab): its end is not known here, so offer the outcome.
+    // Answered elsewhere (Dialuno's own softphone or another tab): its end is not known here, so offer the outcome.
     else if (after?.phase === "starting") patch({ phase: own ? "ringing" : "outcome" });
   }, [patch, setCall]);
 

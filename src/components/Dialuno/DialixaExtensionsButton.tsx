@@ -13,7 +13,7 @@ import { useDialixaStatus } from "@/hooks/useDialixa";
 
 interface Row { user_id: string; name: string; extension: string | null; sip_username: string | null; has_password: boolean }
 
-/** Ajimos admins: which Dialixa extension belongs to which caller. */
+/** Ajimos admins: which Dialuno agent belongs to which caller. */
 export function DialixaExtensionsButton() {
   const { effectiveOrgId } = useOrgContext();
   const { isAdmin, isSuperAdmin } = useUserRole();
@@ -32,13 +32,13 @@ export function DialixaExtensionsButton() {
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button variant="outline"><Headphones className="mr-2 h-4 w-4" /> Dialixa extensions</Button>
+        <Button variant="outline"><Headphones className="mr-2 h-4 w-4" /> Dialuno callers</Button>
       </DialogTrigger>
       <DialogContent className="max-h-[85vh] max-w-3xl overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>Dialixa extensions</DialogTitle>
+          <DialogTitle>Dialuno callers</DialogTitle>
           <DialogDescription>
-            A user with an extension calls through Dialixa. Leave the extension empty to take it away. A saved password cannot be shown again.
+            A user with a Dialuno agent ID calls through Dialuno. Enter the agent ID, and the WebRTC login and password shown for that agent in the Dialuno console. Leave the agent ID empty to take calling away. A saved password cannot be shown again.
           </DialogDescription>
         </DialogHeader>
         {error ? <p className="text-sm text-destructive">The list could not be loaded.</p>
@@ -103,8 +103,8 @@ function ExtensionRow({ row }: { row: Row }) {
   return (
     <div className="grid items-center gap-2 rounded-md border p-2 sm:grid-cols-[1.2fr_1fr_1fr_1fr_auto]">
       <span className="text-sm font-medium">{row.name}</span>
-      <Input aria-label={`Extension of ${row.name}`} placeholder="Extension" inputMode="numeric" value={ext} onChange={(e) => setExt(e.target.value.replace(/\D/g, ""))} />
-      <Input aria-label={`Softphone login of ${row.name}`} placeholder="Login, if different" autoComplete="off" value={login} onChange={(e) => setLogin(e.target.value)} />
+      <Input aria-label={`Dialuno agent ID of ${row.name}`} placeholder="Agent ID" inputMode="numeric" value={ext} onChange={(e) => setExt(e.target.value.replace(/\D/g, ""))} />
+      <Input aria-label={`Softphone login of ${row.name}`} placeholder="WebRTC login" autoComplete="off" value={login} onChange={(e) => setLogin(e.target.value)} />
       <Input aria-label={`Softphone password of ${row.name}`} type="password" autoComplete="new-password" placeholder={row.has_password ? "Password saved" : "Password"} value={password} onChange={(e) => setPassword(e.target.value)} />
       <Button size="sm" onClick={save} disabled={saving}>{saving ? "Saving…" : "Save"}</Button>
     </div>

@@ -6,17 +6,17 @@ import { AJIMOS_ORG_ID } from "@/components/Gaming/gamingStats";
 
 export interface DialixaStatus {
   enabled: boolean;
-  /** The signed-in user's Dialixa extension, when they have one. */
+  /** The signed-in user's Dialuno extension, when they have one. */
   extension?: string | null;
   /** True when the softphone inside the CRM can connect for this user. */
   softphone?: boolean;
-  /** Dialixa call reports are on for the organisation. */
+  /** Dialuno call reports are on for the organisation. */
   reports?: boolean;
   /** Seconds between calls when calling one after another (set by the admin, default 3). */
   next_call_gap?: number;
 }
 
-/** Dialixa calling (Ajimos only). Every other organisation gets { enabled: false } without asking the server. */
+/** Dialuno calling (Ajimos only). Every other organisation gets { enabled: false } without asking the server. */
 export function useDialixaStatus() {
   const { user } = useAuth();
   const { effectiveOrgId } = useOrgContext();

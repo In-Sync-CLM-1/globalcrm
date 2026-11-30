@@ -70,7 +70,7 @@ export class Softphone {
       requestDelegate: {
         onReject: (r) => {
           const code = r.message.statusCode ?? 0;
-          // Dialixa refuses the first sign-in of an extension and takes the next one.
+          // Dialuno refuses the first sign-in of an extension and takes the next one.
           if (code === 403 && ++this.refusals < 4) {
             this.events.onLine("connecting");
             window.setTimeout(() => { if (!this.stopped) this.register(); }, 3000);

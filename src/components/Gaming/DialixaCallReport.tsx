@@ -24,7 +24,7 @@ const STATUS: Record<string, { tone: Tone; label: string }> = {
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 const when = (iso: string) => new Date(iso).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "Asia/Kolkata" });
 
-/** Ajimos: calls as Dialixa recorded them. Shown to the calling manager and admins once Dialixa reports are on. */
+/** Ajimos: calls as Dialuno recorded them. Shown to the calling manager and admins once Dialuno reports are on. */
 export function DialixaCallReport({ from, to }: { from: string; to: string }) {
   const [caller, setCaller] = useUrlState("dxcaller", "all");
   const [page, setPage] = useState(0);
@@ -43,16 +43,14 @@ export function DialixaCallReport({ from, to }: { from: string; to: string }) {
   const calls = (data.calls ?? []).filter((c) => caller === "all" || (c.user_id ?? "none") === caller);
   const pages = Math.max(1, Math.ceil(calls.length / PAGE));
   const at = Math.min(page, pages - 1);
-  const stale = !data.last_ok_at || Date.now() - new Date(data.last_ok_at).getTime() > 30 * 60_000;
   const capped = (data.total ?? 0) > (data.calls ?? []).length;
 
   return (
     <TableCard
-      title="Dialixa calls"
-      subtitle={<>Calls as Dialixa recorded them in these dates, a few minutes after each call. Clean means 1 minute or longer. {data.last_ok_at ? `Last updated ${when(data.last_ok_at)}.` : "Not updated yet."}</>}
+      title="Dialuno calls"
+      subtitle={<>Calls as Dialuno recorded them in these dates. Dialuno sends each call when it ends. Clean means 1 minute or longer. {data.last_ok_at ? `Last call received ${when(data.last_ok_at)}.` : "No call received yet."}</>}
       action={
         <div className="flex items-center gap-2">
-          {stale && <StatusChip tone="bad">Not updating</StatusChip>}
           <Select value={caller} onValueChange={(v) => { setCaller(v); setPage(0); }}>
             <SelectTrigger className="h-9 w-40" aria-label="Caller"><SelectValue /></SelectTrigger>
             <SelectContent>
@@ -107,7 +105,7 @@ export function DialixaCallReport({ from, to }: { from: string; to: string }) {
               </TableRow>
             );
           })}
-          {calls.length === 0 && <TableRow><TableCell colSpan={9} className="py-8 text-center text-sm text-muted-foreground">No Dialixa calls in these dates.</TableCell></TableRow>}
+          {calls.length === 0 && <TableRow><TableCell colSpan={9} className="py-8 text-center text-sm text-muted-foreground">No Dialuno calls in these dates.</TableCell></TableRow>}
         </TableBody>
       </Table>
       {(pages > 1 || capped) && (
