@@ -38,6 +38,56 @@ const ist = (v: unknown) => {
   return /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(s) ? `${s.replace(" ", "T")}+05:30` : null;
 };
 
+/** Dialuno's recording address, built the way its own console builds it. */
+function recordingAddress(file: string): string {
+  if (/^https?:\/\//.test(file)) return file;
+  const path = file.replace("/home/mergerecording/", "").replace(/\*/g, "/").replace(/^\/+/, "");
+  return `https://console.dialuno.com/api/v2/recording/directstream/${path}`;
+}
+
+/** A console sign-in, used only when Dialuno will not hand the recording over without one. */
+async function consoleCookie(): Promise<string | null> {
+  const user = Deno.env.get("DIALUNO_CONSOLE_USER_ID"), password = Deno.env.get("DIALUNO_CONSOLE_PASSWORD");
+  if (!user || !password) return null;
+  const res = await fetch("https://console.dialuno.com/user/telephony/login/loginSubmitS3", {
+    method: "POST", redirect: "manual",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ username: user, password }),
+  });
+  await res.body?.cancel();
+  const cookies = res.headers.getSetCookie?.() ?? [];
+  return cookies.length ? cookies.map((c) => c.split(";")[0]).join("; ") : null;
+}
+
+const isAudio = (r: Response) => r.ok && /audio|octet-stream|wav|mpeg/i.test(r.headers.get("Content-Type") ?? "");
+
+/** Copies the call's recording into the Ajimos recordings bucket and notes its key on the call. */
+// deno-lint-ignore no-explicit-any
+async function keepRecording(service: any, callId: string, file: string) {
+  const worker = Deno.env.get("AJIMOS_RECORDINGS_WORKER_URL"), secret = Deno.env.get("AJIMOS_RECORDINGS_SECRET");
+  if (!worker || !secret) { console.error("dialuno-webhook recording: bucket not configured"); return; }
+  const address = recordingAddress(file);
+  let res = await fetch(address, { signal: AbortSignal.timeout(60000) });
+  if (!isAudio(res)) {
+    await res.body?.cancel();
+    const cookie = await consoleCookie();
+    if (!cookie) throw new Error(`recording refused (${res.status}) and no console login`);
+    res = await fetch(address, { headers: { Cookie: cookie }, signal: AbortSignal.timeout(60000) });
+    if (!isAudio(res)) { await res.body?.cancel(); throw new Error(`recording not available (${res.status})`); }
+  }
+  const type = res.headers.get("Content-Type") ?? "audio/wav";
+  const ext = /mpeg|mp3/i.test(type) || /\.mp3$/i.test(file) ? "mp3" : "wav";
+  const month = new Date().toISOString().slice(0, 7);
+  const key = `dialuno/${month}/${callId.replace(/[^A-Za-z0-9_-]/g, "")}.${ext}`;
+  const put = await fetch(`${worker.replace(/\/+$/, "")}/${key}`, {
+    method: "PUT", headers: { Authorization: `Bearer ${secret}`, "Content-Type": type }, body: await res.arrayBuffer(),
+  });
+  if (!put.ok) throw new Error(`bucket refused (${put.status})`);
+  await put.body?.cancel();
+  await service.from("dialixa_portal_calls").update({ recording_key: key }).eq("portal_id", callId);
+  console.log("dialuno-webhook recording kept", callId, key);
+}
+
 async function readBody(req: Request): Promise<Record<string, unknown> | null> {
   const text = await req.text();
   if (!text.trim()) return null;
@@ -102,8 +152,8 @@ Deno.serve(async (req) => {
       userId: agent,
       disconnectedBy: num(r.HangupBySourceDetected) === 1 ? "system" : "caller",
       hangupCauseText: [STATUS[status], exit && exit !== 29 ? (EXIT[exit] ?? `Code ${exit}`) : null].filter(Boolean).join(" · ") || null,
-      // Dialuno gives the recording as a file path; only a full address can be opened from the report.
-      recordingUrl: /^https?:\/\//.test(recording) ? recording : null,
+      // The recording is copied into the Ajimos bucket below; no outside address is kept.
+      recordingUrl: null,
     };
     const users = agent ? [{ id: agent, email: "", sipExtension: agent }] : [];
     const { data, error } = await service.rpc("dialixa_ingest_calls", { _calls: [call], _users: users });
@@ -116,6 +166,13 @@ Deno.serve(async (req) => {
         await service.from("dialixa_sync_state").upsert(
           { org_id: org.id, last_ok_at: new Date().toISOString(), last_error: null, failures: 0, updated_at: new Date().toISOString() },
           { onConflict: "org_id" });
+        if (recording) {
+          // Copy the recording after answering Dialuno, so a slow download never holds up the report.
+          const job = keepRecording(service, callId, recording).catch((e) => console.error("dialuno-webhook recording", callId, e?.message ?? e));
+          // deno-lint-ignore no-explicit-any
+          const rt = (globalThis as any).EdgeRuntime;
+          if (rt?.waitUntil) rt.waitUntil(job); else await job;
+        }
       }
     }
   } catch (e) {

@@ -12,7 +12,7 @@ import { fmtHM } from "./gamingStats";
 interface CallerRow { user_id: string | null; name: string; calls: number; outbound: number; inbound: number; connected: number; clean: number; talk_secs: number }
 interface CallRow {
   id: string; user_id: string | null; caller: string; contact_id: string | null; player: string; direction: string; status: string | null;
-  started_at: string; talk_secs: number; disconnected_by: string | null; hangup_cause: string | null; recording_url: string | null; outcome: string | null;
+  started_at: string; talk_secs: number; disconnected_by: string | null; hangup_cause: string | null; has_recording?: boolean; outcome: string | null;
 }
 interface Report { enabled: boolean; last_ok_at?: string | null; callers?: CallerRow[]; total?: number; calls?: CallRow[] }
 
@@ -101,7 +101,7 @@ export function DialixaCallReport({ from, to }: { from: string; to: string }) {
                 <TableCell className={NUM}>{c.talk_secs ? clock(c.talk_secs) : <Fig v={0} />}</TableCell>
                 <TableCell className={CELL}>{c.disconnected_by === "user" ? "Caller" : c.disconnected_by ? "Player" : <Fig v={0} />}</TableCell>
                 <TableCell className={CELL}>{c.outcome ?? <Fig v={0} />}</TableCell>
-                <TableCell className={CELL}>{c.recording_url?.startsWith("https://") ? <a className="text-primary underline" href={c.recording_url} target="_blank" rel="noreferrer">Open</a> : <Fig v={0} />}</TableCell>
+                <TableCell className={CELL}>{c.has_recording ? <RecordingButton id={c.id} /> : <Fig v={0} />}</TableCell>
               </TableRow>
             );
           })}
@@ -118,5 +118,28 @@ export function DialixaCallReport({ from, to }: { from: string; to: string }) {
         </div>
       )}
     </TableCard>
+  );
+}
+
+/** Plays a Dialuno recording from the Ajimos recordings bucket. */
+function RecordingButton({ id }: { id: string }) {
+  const [src, setSrc] = useState<string | null>(null);
+  const [state, setState] = useState<"idle" | "loading" | "error">("idle");
+  if (src) return <audio src={src} controls autoPlay controlsList="nodownload" className="h-8 w-48" />;
+  const load = async () => {
+    setState("loading");
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      const res = await fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/dialuno-recording?id=${encodeURIComponent(id)}`, {
+        headers: { Authorization: `Bearer ${session?.access_token ?? ""}` },
+      });
+      if (!res.ok) throw new Error(String(res.status));
+      setSrc(URL.createObjectURL(await res.blob()));
+    } catch { setState("error"); }
+  };
+  return (
+    <Button size="sm" variant="ghost" className="h-7 px-2 text-primary" onClick={load} disabled={state === "loading"}>
+      {state === "loading" ? "Loading…" : state === "error" ? "Try again" : "Play"}
+    </Button>
   );
 }
