@@ -70,6 +70,12 @@ Deno.serve(async (req) => {
       agentType: "agent_id",
       agent_id: String(target.extension),
       customer: String(target.number),
+      // A player who rings back reaches the caller who last called them (owner, 30 Nov 2026).
+      // Each new call renews it; if that caller is busy, another caller takes it for that call only.
+      sticky: "yes",
+      stickyTimeType: "month",
+      stickyTimeValue: "1",
+      stickyAgentBusy: "retryTemp",
     });
     const cli = Deno.env.get("DIALUNO_CLI");
     if (cli) { params.set("customerCLI", cli); params.set("agentCLI", cli); }
