@@ -6443,6 +6443,7 @@ export type Database = {
         Row: {
           act_today_only: boolean
           allow_low_recharge: boolean
+          upi_qr_payments: boolean
           calling_windows: Json
           data_retention_days: number
           demo_host_user_id: string | null
@@ -6462,6 +6463,7 @@ export type Database = {
         Insert: {
           act_today_only?: boolean
           allow_low_recharge?: boolean
+          upi_qr_payments?: boolean
           calling_windows?: Json
           data_retention_days?: number
           demo_host_user_id?: string | null
@@ -6481,6 +6483,7 @@ export type Database = {
         Update: {
           act_today_only?: boolean
           allow_low_recharge?: boolean
+          upi_qr_payments?: boolean
           calling_windows?: Json
           data_retention_days?: number
           demo_host_user_id?: string | null

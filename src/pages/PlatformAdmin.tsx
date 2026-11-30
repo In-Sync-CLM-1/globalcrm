@@ -14,6 +14,7 @@ import { PlatformOrgsTable } from "@/components/platform/PlatformOrgsTable";
 import { PlatformErrorLogs } from "@/components/platform/PlatformErrorLogs";
 import { PlatformActivityFeed } from "@/components/platform/PlatformActivityFeed";
 import { PlatformAiInsights } from "@/components/platform/PlatformAiInsights";
+import { UpiPaymentReviews } from "@/components/platform/UpiPaymentReviews";
 
 interface Organization {
   id: string;
@@ -212,6 +213,9 @@ export default function PlatformAdmin() {
       </div>
 
       <div className="space-y-6">
+        {/* UPI payments waiting for approval (hidden when none) */}
+        <UpiPaymentReviews />
+
         {/* Row 1: Summary Stats */}
         <motion.div variants={fadeIn} initial="hidden" animate="visible" transition={{ delay: 0 }}>
           {loading ? <SectionSkeleton height="h-32" /> : <PlatformSummaryStats stats={stats} />}
