@@ -15,6 +15,8 @@ import { Loader2, IndianRupee, CreditCard } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useNotification } from "@/hooks/useNotification";
 import { ManualPaymentDetails } from "@/components/Subscription/ManualPaymentDetails";
+import { UpiPayDialog, type UpiPayRequest } from "@/components/Subscription/UpiPayDialog";
+import { useUpiPayments } from "@/hooks/useUpiPayments";
 
 const PRESET_AMOUNTS = [5000, 10000, 25000, 50000];
 // Shown only to orgs with the opt-in `allow_low_recharge` switch (IEDUP).
@@ -60,6 +62,9 @@ export function TopUpWalletDialog({ open, onOpenChange, orgId, minAmount = 5000 
   const [amount, setAmount] = useState<number>(PRESET_AMOUNTS[0]);
   const [submitting, setSubmitting] = useState(false);
   const [showManualPay, setShowManualPay] = useState(false);
+  const [upiRequest, setUpiRequest] = useState<UpiPayRequest | null>(null);
+  // Orgs switched to UPI QR pay through that instead of Razorpay.
+  const upi = useUpiPayments(orgId);
 
   // Per-org low-recharge switch (IEDUP): when on, allow ₹500/₹1,000 top-ups.
   const { data: orgSettings } = useQuery({
@@ -116,10 +121,10 @@ export function TopUpWalletDialog({ open, onOpenChange, orgId, minAmount = 5000 
   });
 
   useEffect(() => {
-    if (open) {
+    if (open && !upi) {
       loadRazorpayScript().catch(() => undefined);
     }
-  }, [open]);
+  }, [open, upi]);
 
   const gstPct = Number(pricing?.gst_percentage ?? 18);
   const gst = +(amount * (gstPct / 100)).toFixed(2);
@@ -128,6 +133,10 @@ export function TopUpWalletDialog({ open, onOpenChange, orgId, minAmount = 5000 
   async function handleSubmit() {
     if (amount < effectiveMin) {
       notify.error("Amount too low", `Minimum top-up is ₹${effectiveMin}.`);
+      return;
+    }
+    if (upi) {
+      setUpiRequest({ orgId, paymentFor: "wallet", amount });
       return;
     }
     setSubmitting(true);
@@ -198,6 +207,18 @@ export function TopUpWalletDialog({ open, onOpenChange, orgId, minAmount = 5000 
   }
 
   return (
+    <>
+    <UpiPayDialog
+      request={upiRequest}
+      onClose={() => setUpiRequest(null)}
+      onPaid={() => {
+        qc.invalidateQueries({ queryKey: ["billing-subscription"] });
+        qc.invalidateQueries({ queryKey: ["billing-txns"] });
+        qc.invalidateQueries({ queryKey: ["iedup-subscription"] });
+        qc.invalidateQueries({ queryKey: ["iedup-data-counts"] });
+        onOpenChange(false);
+      }}
+    />
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-3xl max-h-[90vh] overflow-y-auto">
         <DialogHeader>
@@ -261,7 +282,7 @@ export function TopUpWalletDialog({ open, onOpenChange, orgId, minAmount = 5000 
 
           <button type="button" onClick={() => setShowManualPay((v) => !v)}
             className="text-xs text-muted-foreground underline-offset-2 hover:underline">
-            Card or UPI not working? Pay by bank transfer / UPI instead
+            {upi ? "Prefer bank transfer? See our account details" : "Card or UPI not working? Pay by bank transfer / UPI instead"}
           </button>
 
           {showManualPay && <ManualPaymentDetails amount={total} purpose="wallet top-up" />}
@@ -283,5 +304,6 @@ export function TopUpWalletDialog({ open, onOpenChange, orgId, minAmount = 5000 
         </DialogFooter>
       </DialogContent>
     </Dialog>
+    </>
   );
 }

@@ -9,6 +9,8 @@ import { useBilledMonthly } from "@/hooks/useBilledMonthly";
 import { TopUpWalletDialog } from "@/components/Subscription/TopUpWalletDialog";
 import { ManualPaymentDetails } from "@/components/Subscription/ManualPaymentDetails";
 import { RazorpayPayNowButton } from "@/components/Subscription/RazorpayPayNowButton";
+import { UpiPayDialog, type UpiPayRequest } from "@/components/Subscription/UpiPayDialog";
+import { useUpiPayments } from "@/hooks/useUpiPayments";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -22,7 +24,10 @@ declare global { interface Window { Razorpay?: any } }
 
 const TRIAL_DAYS = 14;
 
-const PLANS = [
+type PlanId = "monthly" | "quarterly" | "annual";
+// Monthly is offered only to UPI orgs already on monthly billing (e.g. IEDUP).
+const MONTHLY_PLAN = { id: "monthly" as PlanId, label: "Monthly", months: 1, note: "Billed every month" };
+const PLANS: { id: PlanId; label: string; months: number; note: string }[] = [
   { id: "quarterly" as const, label: "Quarterly", months: 3, note: "Billed every 3 months" },
   { id: "annual" as const, label: "Annual", months: 12, note: "Billed once a year" },
 ];
@@ -43,13 +48,30 @@ export default function Billing() {
   const { effectiveOrgId, isLoading: orgLoading } = useOrgContext();
   const notify = useNotification();
   const qc = useQueryClient();
-  const [period, setPeriod] = useState<"quarterly" | "annual">("quarterly");
+  const [period, setPeriod] = useState<PlanId>("quarterly");
+  const [upiRequest, setUpiRequest] = useState<UpiPayRequest | null>(null);
   const [topUpOpen, setTopUpOpen] = useState(false);
   const [paying, setPaying] = useState(false);
   const [showManualPay, setShowManualPay] = useState(false);
   const billedMonthly = useBilledMonthly(effectiveOrgId);
+  const upi = useUpiPayments(effectiveOrgId);
 
-  useEffect(() => { loadRazorpay().catch(() => undefined); }, []);
+  useEffect(() => { if (!upi) loadRazorpay().catch(() => undefined); }, [upi]);
+
+  // UPI orgs: confirm any UPI payment of the last day whose window was closed early.
+  useEffect(() => {
+    if (!upi || !effectiveOrgId) return;
+    supabase.functions.invoke("upi-payment", { body: { action: "check_recent", org_id: effectiveOrgId } })
+      .then(({ data }) => { if (data?.confirmed > 0) refreshAfterPayment(); })
+      .catch(() => undefined);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [upi, effectiveOrgId]);
+
+  function refreshAfterPayment() {
+    qc.invalidateQueries({ queryKey: ["billing-subscription"] });
+    qc.invalidateQueries({ queryKey: ["billing-txns"] });
+    qc.invalidateQueries({ queryKey: ["billing-invoices"] });
+  }
 
   const { data: sub, isLoading: subLoading } = useQuery({
     queryKey: ["billing-subscription", effectiveOrgId],
@@ -93,7 +115,13 @@ export default function Billing() {
   const perUser = Number(pricing?.per_user_monthly_cost ?? 799);
   const gstPct = Number(pricing?.gst_percentage ?? 18);
   const seats = Math.max(1, Number(sub?.user_count ?? 1));
-  const months = period === "annual" ? 12 : 3;
+  const plans = upi && sub?.billing_period === "monthly" ? [MONTHLY_PLAN, ...PLANS] : PLANS;
+  // UPI orgs on monthly billing start on the Monthly plan.
+  const firstPlan = plans[0].id;
+  useEffect(() => {
+    if (firstPlan === "monthly") setPeriod((p) => (p === "quarterly" ? "monthly" : p));
+  }, [firstPlan]);
+  const months = plans.find((p) => p.id === period)?.months ?? 3;
   const base = seats * perUser * months;
   const gst = +(base * gstPct / 100).toFixed(2);
   const total = +(base + gst).toFixed(2);
@@ -136,6 +164,10 @@ export default function Billing() {
 
   async function paySubscription() {
     if (!effectiveOrgId) return;
+    if (upi) {
+      setUpiRequest({ orgId: effectiveOrgId, paymentFor: "subscription", amount: base, billingPeriod: period });
+      return;
+    }
     setPaying(true);
     try {
       await loadRazorpay();
@@ -151,7 +183,7 @@ export default function Billing() {
         amount: order.amount_in_paise,
         currency: order.currency,
         name: "globalcrm",
-        description: `${PLANS.find((p) => p.id === period)!.label} subscription — ${seats} user${seats > 1 ? "s" : ""}`,
+        description: `${plans.find((p) => p.id === period)!.label} subscription — ${seats} user${seats > 1 ? "s" : ""}`,
         order_id: order.order_id,
         notes: { org_id: effectiveOrgId, type: "subscription", billing_period: period },
         theme: { color: "#2563eb" },
@@ -167,7 +199,7 @@ export default function Billing() {
             });
             if (vErr) throw vErr;
             if (v?.error) throw new Error(v.error);
-            notify.success("Subscription active", `${PLANS.find((p) => p.id === period)!.label} plan activated.`);
+            notify.success("Subscription active", `${plans.find((p) => p.id === period)!.label} plan activated.`);
             qc.invalidateQueries({ queryKey: ["billing-subscription"] });
           } catch (e: any) {
             notify.error("Verification failed", e?.message || "Could not verify payment.");
@@ -205,7 +237,7 @@ export default function Billing() {
             <h1 className="text-2xl font-semibold tracking-tight">Billing</h1>
             <p className="text-sm text-muted-foreground">{billedMonthly ? "Your subscription and usage in one place." : "Your subscription, wallet, and usage in one place."}</p>
           </div>
-          <RazorpayPayNowButton />
+          {!upi && <RazorpayPayNowButton />}
         </div>
 
         {/* Snapshot */}
@@ -242,8 +274,21 @@ export default function Billing() {
               {trialEnded && <> · your 14-day free trial ended <span className="font-medium text-foreground">{format(trialEndsAt!, "d MMM yyyy")}</span></>}
             </div>
 
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              {PLANS.map((p) => {
+            {upi && nextDueInvoice && (
+              <div className="flex flex-col gap-2 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm sm:flex-row sm:items-center sm:justify-between dark:border-amber-800/60 dark:bg-amber-950/20">
+                <span>
+                  {inr(Number(nextDueInvoice.total_amount ?? 0) - Number(nextDueInvoice.paid_amount ?? 0))} due
+                  {nextDueInvoice.due_date ? ` by ${format(new Date(nextDueInvoice.due_date), "d MMM yyyy")}` : ""}
+                  {nextDueInvoice.invoice_number ? ` · ${nextDueInvoice.invoice_number}` : ""}
+                </span>
+                <Button size="sm" onClick={() => setUpiRequest({ orgId: effectiveOrgId!, paymentFor: "subscription", invoiceId: nextDueInvoice.id, billingPeriod: sub?.billing_period || undefined })}>
+                  Pay this bill by UPI
+                </Button>
+              </div>
+            )}
+
+            <div className={`grid grid-cols-1 gap-3 ${plans.length === 3 ? "sm:grid-cols-3" : "sm:grid-cols-2"}`}>
+              {plans.map((p) => {
                 const m = p.months; const b = seats * perUser * m; const t = +(b + b * gstPct / 100).toFixed(2);
                 const active = period === p.id;
                 return (
@@ -268,11 +313,11 @@ export default function Billing() {
 
             <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
               <Button onClick={paySubscription} disabled={paying} className="w-full sm:w-auto">
-                {paying ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" /> Opening payment…</> : <>Pay {inr(total)} · {PLANS.find((p) => p.id === period)!.label}</>}
+                {paying ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" /> Opening payment…</> : <>Pay {inr(total)} · {plans.find((p) => p.id === period)!.label}</>}
               </Button>
               <button type="button" onClick={() => setShowManualPay((v) => !v)}
                 className="text-left text-xs text-muted-foreground underline-offset-2 hover:underline">
-                Card or UPI not working? Pay by bank transfer / UPI instead
+                {upi ? "Prefer bank transfer? See our account details" : "Card or UPI not working? Pay by bank transfer / UPI instead"}
               </button>
             </div>
 
@@ -362,6 +407,7 @@ export default function Billing() {
         </UrlTabs>
       </div>
 
+      <UpiPayDialog request={upiRequest} onClose={() => setUpiRequest(null)} onPaid={refreshAfterPayment} />
       {!billedMonthly && <TopUpWalletDialog open={topUpOpen} onOpenChange={setTopUpOpen} orgId={effectiveOrgId || ""} />}
     </DashboardLayout>
   );
