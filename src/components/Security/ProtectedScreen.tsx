@@ -7,17 +7,17 @@ import { supabase } from "@/integrations/supabase/client";
  * Wraps a screen that shows full phone numbers. When `active`:
  *  - blocks copy, cut, drag, text selection, right-click and printing,
  *  - blurs the content when the window loses focus or Print Screen is pressed,
- *  - shows a faint watermark with the signed-in user's name and the date and time.
+ *  - shows a faint watermark with the signed-in user's name and the date and time (unless watermark={false}).
  * No website can fully stop phone screenshots or a photo taken with another phone; this makes leaks
  * harder and traceable. When not active it renders its children untouched.
  */
-export function ProtectedScreen({ active, children }: { active: boolean; children: ReactNode }) {
+export function ProtectedScreen({ active, watermark = true, children }: { active: boolean; watermark?: boolean; children: ReactNode }) {
   const [blurred, setBlurred] = useState(false);
   const [now, setNow] = useState(() => new Date());
 
   const { data: name } = useQuery({
     queryKey: ["protected-screen-user-name"],
-    enabled: active,
+    enabled: active && watermark,
     staleTime: 10 * 60 * 1000,
     queryFn: async () => {
       const { data: { user } } = await supabase.auth.getUser();
@@ -108,11 +108,11 @@ export function ProtectedScreen({ active, children }: { active: boolean; childre
             Click here to show the screen again
           </div>
         )}
-        <div
+        {watermark && <div
           className="protected-overlay pointer-events-none fixed inset-0 z-[9999]"
           style={{ backgroundImage: `url("data:image/svg+xml,${tile}")` }}
           aria-hidden="true"
-        />
+        />}
       </>, document.body)}
     </div>
   );

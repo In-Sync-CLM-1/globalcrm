@@ -1123,7 +1123,8 @@ export default function PipelineBoard() {
 
   return (
     <DashboardLayout>
-      <ProtectedScreen active={fullPhones.enabled}>
+      {/* Owner, 30 Nov 2026: no watermark on the Pipeline; the other protections stay. */}
+      <ProtectedScreen active={fullPhones.enabled} watermark={false}>
       {callViaDialixa && (
         <DialixaCall
           target={phoneTarget}
