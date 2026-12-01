@@ -86,7 +86,7 @@ Deno.serve(async (req) => {
     } catch (_e) {
       return await fail("Dialuno did not answer. Try again in a moment.");
     }
-    let body: { status?: string; code?: string | number; message?: string; callid?: string } = {};
+    let body: { status?: string; code?: string | number; message?: string; callid?: string; callId?: string } = {};
     try { body = await res.json(); } catch { /* not JSON */ }
     const code = String(body.code ?? res.status);
     if (!res.ok || body.status !== "success" || code !== "200") {
@@ -95,7 +95,7 @@ Deno.serve(async (req) => {
       return await fail(MESSAGES[code] ?? "Dialuno could not start the call. Try again.", res.status);
     }
     await service.from("dialixa_calls")
-      .update({ status: "accepted", http_status: res.status, provider_call_id: body.callid ?? null })
+      .update({ status: "accepted", http_status: res.status, provider_call_id: body.callId ?? body.callid ?? null })
       .eq("id", callId);
     return reply({ ok: true, callId });
   } catch (e) {
