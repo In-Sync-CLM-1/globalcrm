@@ -17,9 +17,9 @@ const LINE: Record<PanelLine, { text: string; dot: string }> = {
   ready: { text: "Ready for calls", dot: "bg-emerald-500" },
   connecting: { text: "Connecting…", dot: "bg-amber-500" },
   offline: { text: "Not connected", dot: "bg-red-500" },
-  refused: { text: "Dialixa refused your login", dot: "bg-red-500" },
+  refused: { text: "Dialuno refused your login", dot: "bg-red-500" },
   "other-tab": { text: "Softphone is open in another tab", dot: "bg-slate-400" },
-  off: { text: "Calls ring in your Dialixa softphone", dot: "bg-sky-500" },
+  off: { text: "Calls ring in your Dialuno softphone", dot: "bg-sky-500" },
 };
 const KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "*", "0", "#"];
 const NEXT_DELAY = 3; // used when the admin has not set a gap
@@ -189,7 +189,7 @@ function Outcome({ callId, answeredElsewhere, next, onClose, onSaved }: {
   return (
     <div className="space-y-3 pt-2">
       <p className="text-sm">
-        {answeredElsewhere ? "Answer the call in your Dialixa softphone. Pick the outcome when it ends." : "Call ended. Pick the outcome."}
+        {answeredElsewhere ? "Answer the call in your Dialuno softphone. Pick the outcome when it ends." : "Call ended. Pick the outcome."}
       </p>
       <div className="space-y-1">
         <Label htmlFor="dx-outcome">Outcome</Label>

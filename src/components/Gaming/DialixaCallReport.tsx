@@ -12,7 +12,7 @@ import { fmtHM } from "./gamingStats";
 interface CallerRow { user_id: string | null; name: string; calls: number; outbound: number; inbound: number; connected: number; clean: number; talk_secs: number }
 interface CallRow {
   id: string; user_id: string | null; caller: string; contact_id: string | null; player: string; direction: string; status: string | null;
-  started_at: string; talk_secs: number; disconnected_by: string | null; hangup_cause: string | null; recording_url: string | null; outcome: string | null;
+  started_at: string; talk_secs: number; disconnected_by: string | null; hangup_cause: string | null; has_recording?: boolean; outcome: string | null;
 }
 interface Report { enabled: boolean; last_ok_at?: string | null; callers?: CallerRow[]; total?: number; calls?: CallRow[] }
 
@@ -24,7 +24,7 @@ const STATUS: Record<string, { tone: Tone; label: string }> = {
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 const when = (iso: string) => new Date(iso).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "Asia/Kolkata" });
 
-/** Ajimos: calls as Dialixa recorded them. Shown to the calling manager and admins once Dialixa reports are on. */
+/** Ajimos: calls as Dialuno recorded them. Shown to the calling manager and admins once Dialuno reports are on. */
 export function DialixaCallReport({ from, to }: { from: string; to: string }) {
   const [caller, setCaller] = useUrlState("dxcaller", "all");
   const [page, setPage] = useState(0);
@@ -43,16 +43,14 @@ export function DialixaCallReport({ from, to }: { from: string; to: string }) {
   const calls = (data.calls ?? []).filter((c) => caller === "all" || (c.user_id ?? "none") === caller);
   const pages = Math.max(1, Math.ceil(calls.length / PAGE));
   const at = Math.min(page, pages - 1);
-  const stale = !data.last_ok_at || Date.now() - new Date(data.last_ok_at).getTime() > 30 * 60_000;
   const capped = (data.total ?? 0) > (data.calls ?? []).length;
 
   return (
     <TableCard
-      title="Dialixa calls"
-      subtitle={<>Calls as Dialixa recorded them in these dates, a few minutes after each call. Clean means 1 minute or longer. {data.last_ok_at ? `Last updated ${when(data.last_ok_at)}.` : "Not updated yet."}</>}
+      title="Dialuno calls"
+      subtitle={<>Calls as Dialuno recorded them in these dates. Dialuno sends each call when it ends. Clean means 1 minute or longer. {data.last_ok_at ? `Last call received ${when(data.last_ok_at)}.` : "No call received yet."}</>}
       action={
         <div className="flex items-center gap-2">
-          {stale && <StatusChip tone="bad">Not updating</StatusChip>}
           <Select value={caller} onValueChange={(v) => { setCaller(v); setPage(0); }}>
             <SelectTrigger className="h-9 w-40" aria-label="Caller"><SelectValue /></SelectTrigger>
             <SelectContent>
@@ -103,11 +101,11 @@ export function DialixaCallReport({ from, to }: { from: string; to: string }) {
                 <TableCell className={NUM}>{c.talk_secs ? clock(c.talk_secs) : <Fig v={0} />}</TableCell>
                 <TableCell className={CELL}>{c.disconnected_by === "user" ? "Caller" : c.disconnected_by ? "Player" : <Fig v={0} />}</TableCell>
                 <TableCell className={CELL}>{c.outcome ?? <Fig v={0} />}</TableCell>
-                <TableCell className={CELL}>{c.recording_url?.startsWith("https://") ? <a className="text-primary underline" href={c.recording_url} target="_blank" rel="noreferrer">Open</a> : <Fig v={0} />}</TableCell>
+                <TableCell className={CELL}>{c.has_recording ? <RecordingButton id={c.id} /> : <Fig v={0} />}</TableCell>
               </TableRow>
             );
           })}
-          {calls.length === 0 && <TableRow><TableCell colSpan={9} className="py-8 text-center text-sm text-muted-foreground">No Dialixa calls in these dates.</TableCell></TableRow>}
+          {calls.length === 0 && <TableRow><TableCell colSpan={9} className="py-8 text-center text-sm text-muted-foreground">No Dialuno calls in these dates.</TableCell></TableRow>}
         </TableBody>
       </Table>
       {(pages > 1 || capped) && (
@@ -120,5 +118,28 @@ export function DialixaCallReport({ from, to }: { from: string; to: string }) {
         </div>
       )}
     </TableCard>
+  );
+}
+
+/** Plays a Dialuno recording from the Ajimos recordings bucket. */
+function RecordingButton({ id }: { id: string }) {
+  const [src, setSrc] = useState<string | null>(null);
+  const [state, setState] = useState<"idle" | "loading" | "error">("idle");
+  if (src) return <audio src={src} controls autoPlay controlsList="nodownload" className="h-8 w-48" />;
+  const load = async () => {
+    setState("loading");
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      const res = await fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/dialuno-recording?id=${encodeURIComponent(id)}`, {
+        headers: { Authorization: `Bearer ${session?.access_token ?? ""}` },
+      });
+      if (!res.ok) throw new Error(String(res.status));
+      setSrc(URL.createObjectURL(await res.blob()));
+    } catch { setState("error"); }
+  };
+  return (
+    <Button size="sm" variant="ghost" className="h-7 px-2 text-primary" onClick={load} disabled={state === "loading"}>
+      {state === "loading" ? "Loading…" : state === "error" ? "Try again" : "Play"}
+    </Button>
   );
 }

@@ -217,10 +217,14 @@ verify_jwt = false
 [functions.web-chat]
 verify_jwt = false
 
-# Ajimos click-to-call through Dialixa (signed-in users only).
-[functions.dialixa-call]
+# Ajimos click-to-call through Dialuno (signed-in users only).
+[functions.dialuno-call]
 verify_jwt = true
 
-# Ajimos Dialixa call reports: called by dialixa-sync-worker with its own token, checked in the function.
-[functions.dialixa-sync]
+# Ajimos Dialuno call reports: Dialuno pushes each call here; the secret key in the address is checked in the function.
+[functions.dialuno-webhook]
 verify_jwt = false
+
+# Ajimos Dialuno recordings from their own bucket (signed-in users; who may listen is checked in the function).
+[functions.dialuno-recording]
+verify_jwt = true

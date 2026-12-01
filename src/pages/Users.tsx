@@ -20,7 +20,7 @@ import { useUserRole } from "@/hooks/useUserRole";
 import { ConfirmDialog } from "@/components/common/ConfirmDialog";
 import { LoadingState } from "@/components/common/LoadingState";
 import { EmptyState } from "@/components/common/EmptyState";
-import { DialixaExtensionsButton } from "@/components/Dialixa/DialixaExtensionsButton";
+import { DialixaExtensionsButton } from "@/components/Dialuno/DialixaExtensionsButton";
 
 interface Profile {
   id: string;

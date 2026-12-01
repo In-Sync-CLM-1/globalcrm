@@ -12,7 +12,7 @@ import { format } from "date-fns";
 import { usePhoneAppStatus } from "@/hooks/usePhoneApp";
 import { useOrgContext } from "@/hooks/useOrgContext";
 import { useDialixaStatus } from "@/hooks/useDialixa";
-import { DialixaCall } from "@/components/Dialixa/DialixaCall";
+import { DialixaCall } from "@/components/Dialuno/DialixaCall";
 import { PhoneCallDialog, type PhoneCallTarget } from "@/components/PhoneApp/PhoneCallDialog";
 
 interface ClickToCallProps {
@@ -48,7 +48,7 @@ export const ClickToCall = (props: ClickToCallProps) => {
   const { data: dialixa } = useDialixaStatus();
   const { effectiveOrgId } = useOrgContext();
   const [phoneTarget, setPhoneTarget] = useState<PhoneCallTarget | null>(null);
-  // Ajimos callers with a Dialixa extension call through the softphone.
+  // Ajimos callers with a Dialuno extension call through the softphone.
   if (dialixa?.enabled && dialixa.extension) {
     return (
       <>

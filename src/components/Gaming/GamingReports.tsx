@@ -56,7 +56,7 @@ const REPORTS: ReportDef[] = [
   { key: "not-connected", group: "Call reports", title: "Not-connected calls", about: "Calls that did not reach the player", icon: PhoneMissed, dates: true, callerFilter: true },
   { key: "peak-hours", group: "Call reports", title: "Peak hours", about: "Calls by hour and by date", icon: TrendingUp, dates: true, callerFilter: true },
   { key: "players", group: "Call reports", title: "New and returning players", about: "Players called once, and again", icon: Users, dates: true, callerFilter: true },
-  { key: "dialixa", group: "Call reports", title: "Dialixa calls and talk time", about: "Calls as Dialixa recorded them", icon: Headphones, who: "manager", dates: true },
+  { key: "dialixa", group: "Call reports", title: "Dialuno calls and talk time", about: "Calls as Dialuno recorded them", icon: Headphones, who: "manager", dates: true },
   { key: "productivity", group: "Caller reports", title: "Caller productivity", about: "Calls, results and talk time", icon: UserCheck, dates: true, callerFilter: true },
   { key: "day-wise", group: "Caller reports", title: "Day-wise calling", about: "Each caller, day by day", icon: CalendarDays },
   { key: "attendance", group: "Caller reports", title: "Attendance and hours", about: "Start, end and hours", icon: Clock, dates: true, callerFilter: true },
@@ -306,12 +306,12 @@ function ProductivityReport({ c }: { c: Ctx }) {
   const cols: ExportColumn[] = [
     { key: "caller", label: "Caller" }, { key: "total", label: "Calls" }, { key: "connected", label: "Connected" }, { key: "rate", label: "Connected %" }, { key: "new_dials", label: "New dials" },
     { key: "interested", label: "Interested" }, { key: "registered", label: "Registered" }, { key: "activated", label: "Activated" },
-    // Only once the phone app or Dialixa has reported a call in these dates.
+    // Only once the phone app or Dialuno has reported a call in these dates.
     ...(reported ? [{ key: "phone_calls", label: "Phone calls" }, { key: "answered", label: "Answered" }, { key: "clean", label: "Clean" }, { key: "talk", label: "Talk time" }] : []),
     ...(showHours ? [{ key: "hours", label: "Hours" }] : []),
   ];
   return (
-    <TableCard title="Caller productivity" subtitle={`Counted from the outcomes saved.${reported ? " Phone calls, Answered, Clean (1 minute or longer) and Talk time come from calls the phone app or Dialixa reported." : ""}`}
+    <TableCard title="Caller productivity" subtitle={`Counted from the outcomes saved.${reported ? " Phone calls, Answered, Clean (1 minute or longer) and Talk time come from calls the phone app or Dialuno reported." : ""}`}
       action={<ExportButton show={c.canExport} disabled={!rows.length} rows={() => rows} columns={cols} name={`caller-productivity-${c.from}-to-${c.to}`} />}>
       <Table className="[&_td:not(:first-child)]:px-2 [&_th:not(:first-child)]:px-2">
         <TableHeader><TableRow className="hover:bg-transparent">{cols.map((k, i) => <TH key={k.key} right={i > 0}>{k.label}</TH>)}</TableRow></TableHeader>

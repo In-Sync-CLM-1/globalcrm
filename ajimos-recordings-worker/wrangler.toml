@@ -1,0 +1,9 @@
+# Ajimos Dialuno call recordings, kept apart from every other recording (owner, 30 Nov 2026).
+# Deployed by hand: npx wrangler deploy (Cloudflare token in test-agent/.env); secret SHARED_SECRET.
+name = "globalcrm-ajimos-recordings"
+main = "src/index.ts"
+compatibility_date = "2025-01-01"
+
+[[r2_buckets]]
+binding = "RECORDINGS"
+bucket_name = "ajimos-call-recordings"

@@ -48,7 +48,7 @@ import { usePhoneAppStatus, usePhoneCallAccess } from "@/hooks/usePhoneApp";
 import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
 import { useDialixaStatus } from "@/hooks/useDialixa";
-import { DialixaCall } from "@/components/Dialixa/DialixaCall";
+import { DialixaCall } from "@/components/Dialuno/DialixaCall";
 import { PhoneAppBar } from "@/components/PhoneApp/PhoneAppBar";
 import { PhoneCallDialog, type PhoneCallTarget } from "@/components/PhoneApp/PhoneCallDialog";
 interface PipelineStage {
@@ -495,7 +495,7 @@ export default function PipelineBoard() {
   const manualOutcome = useManualOutcomeAccess();
   // In-Sync Phone app: Call buttons dial on the caller's own phone (organisations that have it switched on).
   const { data: phoneApp } = usePhoneAppStatus();
-  // Ajimos callers with a Dialixa extension call through the softphone instead.
+  // Ajimos callers with a Dialuno extension call through the softphone instead.
   const { data: dialixa } = useDialixaStatus();
   const callViaDialixa = !!dialixa?.enabled && !!dialixa.extension;
   const callViaPhone = !!phoneApp?.enabled || callViaDialixa;
@@ -504,7 +504,7 @@ export default function PipelineBoard() {
   // Contacts already dialled in this Next-call run. The list is ordered by last update, so a called
   // contact moves to the top of it; without this it would be offered as the next one again.
   const [dialledIds, setDialledIds] = useState<string[]>([]);
-  // Bulk call through Dialixa: the selected players, called one after another.
+  // Bulk call through Dialuno: the selected players, called one after another.
   const [bulkQueue, setBulkQueue] = useState<PhoneCallTarget[] | null>(null);
   const [nextCallMode, setNextCallMode] = useUrlState("nextcall", "");
   const [bulkUploadOpen, setBulkUploadOpen] = useState(false);

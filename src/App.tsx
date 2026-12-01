@@ -7,7 +7,7 @@ import { Loader2 } from "lucide-react";
 import { AuthProvider, useAuth } from "@/contexts/AuthProvider";
 import { OrgContextProvider } from "@/contexts/OrgContextProvider";
 import { ExportWatcher } from "@/components/Exports/ExportWatcher";
-import { DialixaProvider } from "@/components/Dialixa/DialixaProvider";
+import { DialixaProvider } from "@/components/Dialuno/DialixaProvider";
 
 // Retry wrapper for lazy imports - handles chunk hash changes after deployment
 function lazyRetry(fn: () => Promise<any>) {
