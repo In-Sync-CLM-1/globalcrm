@@ -386,36 +386,28 @@ export default function PipelineBoard() {
     enabled: !!effectiveOrgId,
   });
 
-  // Pre-fetch contact_ids whose LATEST disposition matches the filter (when set).
-  // We need this before the main contacts query so we can scope its IN clause.
-  const dispositionFilterId = urlFilters.dispositionId;
-  const { data: dispositionFilterIds } = useQuery({
-    queryKey: ['pipeline-disposition-filter-ids', effectiveOrgId, dispositionFilterId],
+  // Sub-dispositions for the Sub-disposition filter (Gaming CRM organisations only; the filter shows nothing elsewhere).
+  const { data: subDispositionsList } = useQuery({
+    queryKey: ['pipeline-sub-dispositions', effectiveOrgId],
     queryFn: async () => {
-      if (!dispositionFilterId) return null;
-      if (dispositionFilterId === 'none') {
-        const { data, error } = await supabase
-          .from("contact_latest_disposition")
-          .select("contact_id")
-          .eq("org_id", effectiveOrgId);
-        if (error) throw error;
-        // Return contacts WITHOUT any disposition: caller will negate this set.
-        return { mode: 'exclude' as const, ids: (data || []).map(r => r.contact_id) };
-      }
       const { data, error } = await supabase
-        .from("contact_latest_disposition")
-        .select("contact_id")
+        .from("call_sub_dispositions")
+        .select("id, name, disposition_id")
         .eq("org_id", effectiveOrgId)
-        .eq("disposition_id", dispositionFilterId);
+        .eq("is_active", true)
+        .order("name");
       if (error) throw error;
-      return { mode: 'include' as const, ids: (data || []).map(r => r.contact_id) };
+      return data as { id: string; name: string; disposition_id: string }[];
     },
-    enabled: !!effectiveOrgId && !!dispositionFilterId,
+    enabled: !!effectiveOrgId,
   });
 
-  const dispositionFilterReady = !dispositionFilterId || dispositionFilterIds !== undefined;
+  // Latest-outcome filters run inside the database (pipeline_contacts_by_outcome), so a filter
+  // matching thousands of players no longer sends their ids back in the request.
+  const dispositionFilterId = urlFilters.dispositionId;
+  const subDispositionFilterId = urlFilters.subDispositionId;
   const { data: contactsData } = useQuery({
-    queryKey: ['pipeline-contacts', effectiveOrgId, activeTab, tablePagination.currentPage, tablePagination.pageSize, urlFilters, dispositionFilterIds?.mode, dispositionFilterIds?.ids?.length],
+    queryKey: ['pipeline-contacts', effectiveOrgId, activeTab, tablePagination.currentPage, tablePagination.pageSize, urlFilters],
     queryFn: async () => {
       if (activeTab === "board") {
         // Board view: load the latest contacts (client-side filtering for board, except category,
@@ -434,32 +426,24 @@ export default function PipelineBoard() {
       } else {
         // Table view: server-side pagination + server-side filtering
         const offset = (tablePagination.currentPage - 1) * tablePagination.pageSize;
-        let query: any = supabase
-          .from("contacts")
-          .select("id, first_name, last_name, email, phone, company, pipeline_stage_id, job_title, source, status, notes, website, address, city, state, country, created_at, updated_at, industry_type, nature_of_business, created_by, assigned_to, product, whatsapp_outreach_status, category", { count: 'exact' })
-          .order("updated_at", { ascending: false });
+        const columns = "id, first_name, last_name, email, phone, company, pipeline_stage_id, job_title, source, status, notes, website, address, city, state, country, created_at, updated_at, industry_type, nature_of_business, created_by, assigned_to, product, whatsapp_outreach_status, category";
+        const byOutcome = !!dispositionFilterId || !!subDispositionFilterId;
+        let query: any = byOutcome
+          ? supabase.rpc("pipeline_contacts_by_outcome" as any, {
+              _disposition_id: dispositionFilterId && dispositionFilterId !== "none" ? dispositionFilterId : null,
+              _sub_disposition_id: subDispositionFilterId && dispositionFilterId !== "none" ? subDispositionFilterId : null,
+              _no_outcome: dispositionFilterId === "none",
+            } as any, { count: 'exact' }).select(columns)
+          : supabase.from("contacts").select(columns, { count: 'exact' });
+        query = query.order("updated_at", { ascending: false });
         query = applyServerFilters(query, urlFilters);
-
-        // Latest-disposition filter: applied via pre-fetched contact_ids.
-        if (dispositionFilterIds) {
-          const ids = dispositionFilterIds.ids;
-          if (dispositionFilterIds.mode === 'include') {
-            if (ids.length === 0) return { data: [] as Contact[], count: 0 };
-            query = query.in("id", ids);
-          } else {
-            // mode === 'exclude' (contacts WITHOUT any disposition yet)
-            if (ids.length > 0) {
-              query = query.not("id", "in", `(${ids.join(',')})`);
-            }
-          }
-        }
 
         const { data, error, count } = await query.range(offset, offset + tablePagination.pageSize - 1);
         if (error) throw error;
         return { data: data as Contact[], count: count || 0 };
       }
     },
-    enabled: !!effectiveOrgId && dispositionFilterReady,
+    enabled: !!effectiveOrgId,
     // Keep showing the previous page/tab's data while the next loads, so
     // switching pages or board/table doesn't blank-flash and refetch from empty.
     placeholderData: keepPreviousData,
@@ -1179,6 +1163,7 @@ export default function PipelineBoard() {
           stages={stages}
           users={usersData ?? []}
           dispositions={dispositionsList ?? []}
+          subDispositions={subDispositionsList ?? []}
           categories={categories}
           industries={industryFilter.enabled ? industryFilter.options : null}
           onFiltersChange={setFilters}
