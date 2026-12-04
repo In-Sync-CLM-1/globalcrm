@@ -402,7 +402,7 @@ export default function PipelineBoard() {
     enabled: !!effectiveOrgId,
   });
 
-  // Latest-outcome filters run inside the database (pipeline_contacts_by_outcome), so a filter
+  // Latest-outcome filters run inside the database (pipeline_contacts_outcome), so a filter
   // matching thousands of players no longer sends their ids back in the request.
   const dispositionFilterId = urlFilters.dispositionId;
   const subDispositionFilterId = urlFilters.subDispositionId;
@@ -428,13 +428,13 @@ export default function PipelineBoard() {
         const offset = (tablePagination.currentPage - 1) * tablePagination.pageSize;
         const columns = "id, first_name, last_name, email, phone, company, pipeline_stage_id, job_title, source, status, notes, website, address, city, state, country, created_at, updated_at, industry_type, nature_of_business, created_by, assigned_to, product, whatsapp_outreach_status, category";
         const byOutcome = !!dispositionFilterId || !!subDispositionFilterId;
-        let query: any = byOutcome
-          ? supabase.rpc("pipeline_contacts_by_outcome" as any, {
-              _disposition_id: dispositionFilterId && dispositionFilterId !== "none" ? dispositionFilterId : null,
-              _sub_disposition_id: subDispositionFilterId && dispositionFilterId !== "none" ? subDispositionFilterId : null,
-              _no_outcome: dispositionFilterId === "none",
-            } as any, { count: 'exact' }).select(columns)
-          : supabase.from("contacts").select(columns, { count: 'exact' });
+        // The outcome filters read contacts with their latest outcome attached (pipeline_contacts_outcome).
+        let query: any = supabase.from(byOutcome ? "pipeline_contacts_outcome" as any : "contacts").select(columns, { count: 'exact' });
+        if (dispositionFilterId === "none") query = query.is("latest_disposition_id", null);
+        else {
+          if (dispositionFilterId) query = query.eq("latest_disposition_id", dispositionFilterId);
+          if (subDispositionFilterId) query = query.eq("latest_sub_disposition_id", subDispositionFilterId);
+        }
         query = query.order("updated_at", { ascending: false });
         query = applyServerFilters(query, urlFilters);
 
