@@ -1,3 +1,4 @@
+import { DailySignInGate } from "@/components/attendance/DailySignInGate";
 import { ReactNode, useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
@@ -853,7 +854,7 @@ function DashboardLayout({ children }: DashboardLayoutProps) {
           )}
           {!isPlatformAdmin && <SubscriptionStatusBanner />}
           <div className="flex-1 overflow-y-auto overflow-x-hidden p-3 sm:p-4 lg:p-6">
-            {children}
+            <DailySignInGate>{children}</DailySignInGate>
           </div>
         </main>
       </div>

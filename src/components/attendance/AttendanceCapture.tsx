@@ -13,14 +13,16 @@ interface AttendanceCaptureProps {
   attendanceRecordId?: string;
   onComplete: () => void;
   onCancel: () => void;
+  /** False for Ajimos: check-in with location only, no photo. */
+  withPhoto?: boolean;
 }
 
 type Step = "permissions" | "location" | "camera" | "review" | "submitting";
 
-export function AttendanceCapture({ type, userId, attendanceRecordId, onComplete, onCancel }: AttendanceCaptureProps) {
+export function AttendanceCapture({ type, userId, attendanceRecordId, onComplete, onCancel, withPhoto = true }: AttendanceCaptureProps) {
   const [step, setStep] = useState<Step>("permissions");
   const { capturedData, setCapturedData, isCapturing, markAttendance } = useAttendanceCapture();
-  const steps: Step[] = ["permissions", "location", "camera", "review"];
+  const steps: Step[] = withPhoto ? ["permissions", "location", "camera", "review"] : ["permissions", "location", "review"];
 
   return (
     <Card className="w-full max-w-2xl mx-auto">
@@ -30,7 +32,7 @@ export function AttendanceCapture({ type, userId, attendanceRecordId, onComplete
           {type === "sign_in" ? "Check In" : "Check Out"}
         </CardTitle>
         <CardDescription>
-          {step === "permissions" && "We need camera and location access"}
+          {step === "permissions" && (withPhoto ? "We need camera and location access" : "We need location access")}
           {step === "location" && "Acquiring GPS coordinates"}
           {step === "camera" && "Take your attendance photo"}
           {step === "review" && "Verify details before submitting"}
@@ -57,13 +59,13 @@ export function AttendanceCapture({ type, userId, attendanceRecordId, onComplete
           ))}
         </div>
 
-        {step === "permissions" && <PermissionHandler onPermissionsGranted={() => setStep("location")} />}
+        {step === "permissions" && <PermissionHandler needCamera={withPhoto} onPermissionsGranted={() => setStep("location")} />}
 
         {step === "location" && (
           <LocationCapture
             onLocationCaptured={(location) => {
               setCapturedData((p) => ({ ...p, location }));
-              setStep("camera");
+              setStep(withPhoto ? "camera" : "review");
             }}
           />
         )}
@@ -77,12 +79,12 @@ export function AttendanceCapture({ type, userId, attendanceRecordId, onComplete
           />
         )}
 
-        {step === "review" && capturedData.location && capturedData.photoDataUrl && (
+        {step === "review" && capturedData.location && (!withPhoto || capturedData.photoDataUrl) && (
           <div className="space-y-4">
-            <div>
+            {capturedData.photoDataUrl && <div>
               <h3 className="font-medium mb-2">Captured Photo</h3>
               <img src={capturedData.photoDataUrl} alt="Attendance" className="w-full rounded-lg border" />
-            </div>
+            </div>}
             <div>
               <h3 className="font-medium mb-2">Location Details</h3>
               <div className="text-sm space-y-1 p-3 bg-muted rounded-lg">
@@ -98,8 +100,9 @@ export function AttendanceCapture({ type, userId, attendanceRecordId, onComplete
               <Button
                 onClick={async () => {
                   setStep("submitting");
-                  await markAttendance(type, userId, attendanceRecordId);
-                  onComplete();
+                  const ok = await markAttendance(type, userId, attendanceRecordId, withPhoto);
+                  if (ok) onComplete();
+                  else setStep("review");
                 }}
                 disabled={isCapturing}
                 className="flex-1"

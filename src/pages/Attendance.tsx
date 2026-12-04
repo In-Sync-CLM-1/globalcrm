@@ -12,6 +12,7 @@ import { AttendanceCapture } from "@/components/attendance/AttendanceCapture";
 import { AttendanceRegularizationDialog } from "@/components/attendance/AttendanceRegularizationDialog";
 import { MyRegularizationRequests } from "@/components/attendance/MyRegularizationRequests";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
+import { useGamingAccess } from "@/hooks/useGamingAccess";
 
 const todayLocal = () => {
   const d = new Date();
@@ -23,6 +24,8 @@ export default function Attendance() {
   const [showCapture, setShowCapture] = useState(false);
   const [showReg, setShowReg] = useState(false);
   const queryClient = useQueryClient();
+  // Ajimos checks in with location only (no photo).
+  const { isGaming } = useGamingAccess();
 
   useEffect(() => {
     const t = setInterval(() => setCurrentTime(new Date()), 1000);
@@ -225,6 +228,7 @@ export default function Attendance() {
               <AttendanceCapture
                 type="sign_in"
                 userId={user.id}
+                withPhoto={!isGaming}
                 onComplete={() => {
                   setShowCapture(false);
                   queryClient.invalidateQueries({ queryKey: ["attendance-today"] });

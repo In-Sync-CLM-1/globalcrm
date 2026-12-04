@@ -20,8 +20,8 @@ interface DeviceInfo {
 }
 
 interface AttendanceCaptureData {
-  photo: Blob;
-  photoDataUrl: string;
+  photo?: Blob;
+  photoDataUrl?: string;
   location: LocationData;
   deviceInfo: DeviceInfo;
   networkStatus: string;
@@ -65,22 +65,23 @@ export function useAttendanceCapture() {
   const markAttendance = async (
     type: "sign_in" | "sign_out",
     userId: string,
-    attendanceRecordId?: string
-  ) => {
-    if (!capturedData.photo || !capturedData.location) {
-      toast.error("Please capture photo and location first");
-      return;
+    attendanceRecordId?: string,
+    withPhoto = true
+  ): Promise<boolean> => {
+    if ((withPhoto && !capturedData.photo) || !capturedData.location) {
+      toast.error(withPhoto ? "Please capture photo and location first" : "Please capture your location first");
+      return false;
     }
     if (!effectiveOrgId) {
       toast.error("No organization context");
-      return;
+      return false;
     }
 
     setIsCapturing(true);
     try {
       const deviceInfo = getDeviceInfo();
       const networkStatus = navigator.onLine ? "online" : "offline";
-      const photoUrl = await uploadPhoto(capturedData.photo, userId, type);
+      const photoUrl = withPhoto && capturedData.photo ? await uploadPhoto(capturedData.photo, userId, type) : null;
 
       const data: Record<string, any> = {
         [`${type}_time`]: new Date().toISOString(),
@@ -113,8 +114,10 @@ export function useAttendanceCapture() {
 
       toast.success(`${type === "sign_in" ? "Signed in" : "Signed out"} successfully!`);
       setCapturedData({});
+      return true;
     } catch (err: any) {
       toast.error("Failed to mark attendance: " + err.message);
+      return false;
     } finally {
       setIsCapturing(false);
     }
