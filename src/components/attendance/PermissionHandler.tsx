@@ -10,9 +10,11 @@ interface PermissionStatus {
 
 interface PermissionHandlerProps {
   onPermissionsGranted: () => void;
+  /** False when attendance takes no photo (Ajimos): only location is asked for. */
+  needCamera?: boolean;
 }
 
-export function PermissionHandler({ onPermissionsGranted }: PermissionHandlerProps) {
+export function PermissionHandler({ onPermissionsGranted, needCamera = true }: PermissionHandlerProps) {
   const [permissions, setPermissions] = useState<PermissionStatus>({
     camera: "prompt",
     location: "prompt",
@@ -22,7 +24,9 @@ export function PermissionHandler({ onPermissionsGranted }: PermissionHandlerPro
   const checkPermissions = async () => {
     setIsChecking(true);
     try {
-      const cameraStatus = await navigator.permissions.query({ name: "camera" as PermissionName });
+      const cameraStatus = needCamera
+        ? await navigator.permissions.query({ name: "camera" as PermissionName })
+        : { state: "granted" };
       const locationStatus = await navigator.permissions.query({ name: "geolocation" as PermissionName });
       setPermissions({
         camera: cameraStatus.state as PermissionStatus["camera"],
@@ -69,10 +73,10 @@ export function PermissionHandler({ onPermissionsGranted }: PermissionHandlerPro
     <div className="space-y-4">
       <Alert>
         <AlertCircle className="h-4 w-4" />
-        <AlertDescription>Attendance requires camera and location access.</AlertDescription>
+        <AlertDescription>{needCamera ? "Attendance requires camera and location access." : "Attendance requires location access."}</AlertDescription>
       </Alert>
       <div className="space-y-3">
-        <div className="flex items-center justify-between p-4 border rounded-lg">
+        {needCamera && (<div className="flex items-center justify-between p-4 border rounded-lg">
           <div className="flex items-center gap-3">
             <Camera className="h-5 w-5" />
             <div>
@@ -87,7 +91,7 @@ export function PermissionHandler({ onPermissionsGranted }: PermissionHandlerPro
               {permissions.camera === "denied" ? "Retry" : "Grant"}
             </Button>
           )}
-        </div>
+        </div>)}
         <div className="flex items-center justify-between p-4 border rounded-lg">
           <div className="flex items-center gap-3">
             <MapPin className="h-5 w-5" />
