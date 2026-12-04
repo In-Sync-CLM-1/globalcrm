@@ -29,6 +29,7 @@ export interface PipelineFiltersState {
   whatsappOutreachStatus: string;
   assignedTo: string;
   dispositionId: string;
+  subDispositionId: string;
   category: string;
   industry: string;
   matchMode: "exact" | "contains";
@@ -39,11 +40,19 @@ interface PipelineDisposition {
   name: string;
 }
 
+interface PipelineSubDisposition {
+  id: string;
+  name: string;
+  disposition_id: string;
+}
+
 interface PipelineFiltersProps {
   filters: PipelineFiltersState;
   stages: PipelineStage[];
   users?: PipelineUser[];
   dispositions?: PipelineDisposition[];
+  /** Sub-dispositions for the Sub-disposition filter (shown for Gaming CRM organisations only). */
+  subDispositions?: PipelineSubDisposition[];
   /** Empty for organisations without contact categories: the filter is then not shown. */
   categories?: string[];
   /** Set for organisations that filter by Industry / Segment instead of Targeted Product and WhatsApp Outreach (Redefine). */
@@ -65,6 +74,7 @@ const emptyFilters: PipelineFiltersState = {
   whatsappOutreachStatus: "",
   assignedTo: "",
   dispositionId: "",
+  subDispositionId: "",
   category: "",
   industry: "",
   matchMode: "contains",
@@ -94,6 +104,7 @@ export function PipelineFilters({
   stages,
   users = [],
   dispositions = [],
+  subDispositions = [],
   categories = [],
   industries = null,
   onFiltersChange,
@@ -282,7 +293,7 @@ export function PipelineFilters({
             </Select>
             <Select
               value={filters.dispositionId}
-              onValueChange={(v) => handleChange("dispositionId", v === "all" ? "" : v)}
+              onValueChange={(v) => onFiltersChange({ ...filters, dispositionId: v === "all" ? "" : v, subDispositionId: "" })}
             >
               <SelectTrigger className="h-8 text-xs">
                 <SelectValue placeholder="Latest Disposition" />
@@ -297,6 +308,30 @@ export function PipelineFilters({
                 ))}
               </SelectContent>
             </Select>
+            {gaming.isGaming && (
+              <Select
+                value={filters.subDispositionId}
+                onValueChange={(v) => handleChange("subDispositionId", v === "all" ? "" : v)}
+                disabled={filters.dispositionId === "none"}
+              >
+                <SelectTrigger className="h-8 text-xs">
+                  <SelectValue placeholder="Sub-disposition" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All Sub-dispositions</SelectItem>
+                  {subDispositions
+                    .filter((sd) => !filters.dispositionId || sd.disposition_id === filters.dispositionId)
+                    .map((sd) => {
+                      const parent = dispositions.find((d) => d.id === sd.disposition_id)?.name;
+                      return (
+                        <SelectItem key={sd.id} value={sd.id}>
+                          {filters.dispositionId || !parent ? sd.name : `${parent} › ${sd.name}`}
+                        </SelectItem>
+                      );
+                    })}
+                </SelectContent>
+              </Select>
+            )}
             {categories.length > 0 && (
               <Select
                 value={filters.category}
