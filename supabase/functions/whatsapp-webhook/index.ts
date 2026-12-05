@@ -147,6 +147,59 @@ async function refundWalletForFailedMessage(
   }
 }
 
+// ---- IEDUP / UP RAMP replies ----
+const IEDUP_ORG_ID = '6dcf4229-6902-4cd4-9c7f-2d6ed4a6045d';
+const IEDUP_SENDER = '+918808359820';
+const RAMP_REPLY_URL = 'https://ramp.avgroups.in/api/hooks/visit-reply';
+
+// A free-text WhatsApp from the IEDUP number (allowed inside the 24-hour window after the person wrote to us), logged on the contact.
+async function sendIedupText(supabaseClient: any, contactId: string, phone10: string, body: string) {
+  const apiKey = Deno.env.get('EXOTEL_API_KEY');
+  const apiToken = Deno.env.get('EXOTEL_API_TOKEN');
+  const sid = Deno.env.get('EXOTEL_SID');
+  const subdomain = Deno.env.get('EXOTEL_SUBDOMAIN') || 'api.exotel.com';
+  if (!apiKey || !apiToken || !sid) return;
+  const resp = await fetch(`https://${subdomain}/v2/accounts/${sid}/messages`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Basic ${btoa(`${apiKey}:${apiToken}`)}` },
+    body: JSON.stringify({ custom_data: contactId, whatsapp: { messages: [{ from: IEDUP_SENDER, to: `91${phone10}`, content: { recipient_type: 'individual', type: 'text', text: { preview_url: false, body } } }] } }),
+  }).catch((e) => new Response(String(e), { status: 502 }));
+  const text = await resp.text();
+  let exoSid: string | null = null;
+  try { exoSid = JSON.parse(text)?.response?.whatsapp?.messages?.[0]?.data?.sid ?? null; } catch { /* keep null */ }
+  await supabaseClient.from('whatsapp_messages').insert({
+    org_id: IEDUP_ORG_ID, contact_id: contactId, conversation_id: `+91${phone10}`, direction: 'outbound', message_content: body, phone_number: `+91${phone10}`,
+    exotel_message_id: exoSid, status: resp.ok ? 'sent' : 'failed', sent_at: new Date().toISOString(),
+  });
+  if (!resp.ok) console.error('IEDUP text send failed:', resp.status, text.slice(0, 200));
+}
+
+async function handleIedupReply(supabaseClient: any, r: { from: string; to: string; text: string; button: string; at: string; optOut: boolean }) {
+  const toDigits = r.to.replace(/\D/g, '');
+  if (toDigits && toDigits !== IEDUP_SENDER.replace(/\D/g, '')) return; // a message to another organisation's number
+  const m = r.from.replace(/\D/g, '').slice(-10);
+  if (m.length !== 10) return;
+  const { data: c } = await supabaseClient.from('contacts').select('id').eq('org_id', IEDUP_ORG_ID).eq('phone', `+91${m}`).limit(1).maybeSingle();
+  if (!c) return;
+  if (r.optOut) {
+    // The general handler above marks the contact found first by phone; make sure the IEDUP contact itself is marked too.
+    await supabaseClient.from('contacts').update({ do_not_whatsapp: true, opted_out: true, opt_out_reason: 'WhatsApp STOP/opt-out reply', opt_out_at: new Date().toISOString() }).eq('id', c.id);
+    await supabaseClient.from('consent_records').update({ status: 'withdrawn', withdrawn_at: new Date().toISOString() }).eq('org_id', IEDUP_ORG_ID).eq('contact_id', c.id).eq('status', 'granted');
+    await sendIedupText(supabaseClient, c.id, m, 'You will not receive further WhatsApp messages from UP RAMP. For any query, call 9369124402.');
+    return;
+  }
+  const secret = Deno.env.get('RAMP_NOTIFY_SECRET');
+  if (!secret || (!r.text && !r.button)) return;
+  const res = await fetch(RAMP_REPLY_URL, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-ramp-secret': secret, 'User-Agent': 'globalcrm-webhook' },
+    body: JSON.stringify({ mobile: m, button: r.button || undefined, text: r.text || undefined, at: r.at }),
+  });
+  if (!res.ok) { console.error('RAMP visit reply failed:', res.status, (await res.text()).slice(0, 200)); return; }
+  const out = await res.json().catch(() => ({}));
+  if (typeof out?.reply === 'string' && out.reply) await sendIedupText(supabaseClient, c.id, m, out.reply);
+}
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') {
     return new Response(null, { headers: corsHeaders });
@@ -197,8 +250,12 @@ Deno.serve(async (req) => {
         console.log('Received inbound message:', webhookData);
         
         const phoneNumber = webhookData.from || '';
+        // A tap on a quick-reply button arrives as content.button (template buttons) or content.interactive.button_reply.
+        const content = webhookData.content as any;
+        const buttonText: string = content.button?.text || content.button?.payload || content.interactive?.button_reply?.title || '';
         const messageText = webhookData.content.text?.body || 
                            webhookData.content.image?.caption || 
+                           buttonText ||
                            '';
         
         // Find existing contact by phone number
@@ -300,6 +357,14 @@ Deno.serve(async (req) => {
             opt_out_at: new Date().toISOString(),
           }).eq('id', contactId);
           console.log('Opt-out captured (WhatsApp) for contact:', contactId);
+        }
+
+        // IEDUP (UP RAMP): replies to an industrial-visit invitation are recorded in RAMP, which answers with the thank-you text.
+        // A STOP to the IEDUP number gets a short confirmation and withdraws the recorded consent.
+        try {
+          await handleIedupReply(supabaseClient, { from: phoneNumber, to: String(webhookData.to ?? ''), text: webhookData.content.text?.body || '', button: buttonText, at: timestamp, optOut: optOutRe.test(messageText) });
+        } catch (e) {
+          console.error('IEDUP reply handling failed:', String(e));
         }
 
         continue;
