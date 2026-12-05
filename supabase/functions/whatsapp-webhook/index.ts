@@ -179,7 +179,7 @@ async function handleIedupReply(supabaseClient: any, r: { from: string; to: stri
   if (toDigits && toDigits !== IEDUP_SENDER.replace(/\D/g, '')) return; // a message to another organisation's number
   const m = r.from.replace(/\D/g, '').slice(-10);
   if (m.length !== 10) return;
-  const { data: c } = await supabaseClient.from('contacts').select('id').eq('org_id', IEDUP_ORG_ID).eq('phone', `+91${m}`).limit(1).maybeSingle();
+  const { data: c } = await supabaseClient.from('contacts').select('id').eq('org_id', IEDUP_ORG_ID).in('phone', [`+91${m}`, `91${m}`, m]).limit(1).maybeSingle();
   if (!c) return;
   if (r.optOut) {
     // The general handler above marks the contact found first by phone; make sure the IEDUP contact itself is marked too.
@@ -258,12 +258,33 @@ Deno.serve(async (req) => {
                            buttonText ||
                            '';
         
+        // IEDUP (UP RAMP): replies to an industrial-visit invitation are recorded in RAMP, which answers with the thank-you text.
+        // A STOP to the IEDUP number gets a short confirmation and withdraws the recorded consent. Done first, so nothing below can skip it.
+        try {
+          await handleIedupReply(supabaseClient, { from: phoneNumber, to: String(webhookData.to ?? ''), text: webhookData.content.text?.body || '', button: buttonText, at: timestamp,
+            optOut: /^\s*(stop|unsubscribe|opt[\s-]?out|remove me|do ?not ?(contact|message|call)|don'?t ?(contact|message|call))\b/i.test(messageText) });
+        } catch (e) {
+          console.error('IEDUP reply handling failed:', String(e));
+        }
+
+        // A message to the IEDUP number belongs to the IEDUP contact (the same person may also be a contact of other organisations).
+        const last10 = phoneNumber.replace(/\D/g, '').slice(-10);
+        const toIedup = String(webhookData.to ?? '').replace(/\D/g, '') === IEDUP_SENDER.replace(/\D/g, '');
+        let contacts: { id: string; org_id: string }[] | null = null;
+        if (toIedup && last10.length === 10) {
+          const { data } = await supabaseClient.from('contacts').select('id, org_id').eq('org_id', IEDUP_ORG_ID)
+            .in('phone', [`+91${last10}`, `91${last10}`, last10]).limit(1);
+          contacts = data;
+        }
         // Find existing contact by phone number
-        const { data: contacts } = await supabaseClient
-          .from('contacts')
-          .select('id, org_id')
-          .or(`phone.eq.${phoneNumber},phone.eq.${phoneNumber.replace('+', '')}`)
-          .limit(1);
+        if (!contacts?.length) {
+          const { data } = await supabaseClient
+            .from('contacts')
+            .select('id, org_id')
+            .or(`phone.eq.${phoneNumber},phone.eq.${phoneNumber.replace('+', '')}`)
+            .limit(1);
+          contacts = data;
+        }
         
         let contactId = contacts?.[0]?.id;
         let orgId = contacts?.[0]?.org_id;
@@ -359,13 +380,6 @@ Deno.serve(async (req) => {
           console.log('Opt-out captured (WhatsApp) for contact:', contactId);
         }
 
-        // IEDUP (UP RAMP): replies to an industrial-visit invitation are recorded in RAMP, which answers with the thank-you text.
-        // A STOP to the IEDUP number gets a short confirmation and withdraws the recorded consent.
-        try {
-          await handleIedupReply(supabaseClient, { from: phoneNumber, to: String(webhookData.to ?? ''), text: webhookData.content.text?.body || '', button: buttonText, at: timestamp, optOut: optOutRe.test(messageText) });
-        } catch (e) {
-          console.error('IEDUP reply handling failed:', String(e));
-        }
 
         continue;
       }
