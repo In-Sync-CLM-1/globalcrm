@@ -12,6 +12,7 @@ import {
 
 const IEDUP_ORG_ID = "6dcf4229-6902-4cd4-9c7f-2d6ed4a6045d";
 const CLASS_STARTED_TEMPLATE = "iedup_ramp_class_started_v1";
+const VISIT_TEMPLATES = new Set(["visit_attendance_confirmation", "visit_confirmation_details", "visit_reminder"]);
 const WA_TEMPLATE = "iedup_registration_programme_info_v2"; // no attachment; the brochure goes by email
 const SITE = "https://ramp.in-sync.co.in";
 const BROCHURE_URL = `${SITE}/IEDUP-Brochure.pdf`;
@@ -176,6 +177,60 @@ serve(async (req) => {
           const params = Array.isArray(it.params) ? (it.params as unknown[]).map((v) => String(v ?? "").trim().slice(0, 150)) : [nm];
           await sendWhatsAppTemplate(db, { orgId: IEDUP_ORG_ID, sender: WA_SENDER_BY_ORG[IEDUP_ORG_ID], contact: c, phone: ph, templateName, languageCode: tpl.language || "en", floor, bodyParams: params });
         } catch (e) { console.error("template send failed", String(e)); }
+      }
+    })();
+    // @ts-ignore EdgeRuntime is provided by the Supabase edge runtime
+    if (typeof EdgeRuntime !== "undefined") EdgeRuntime.waitUntil(work); else await work;
+    return json(202, { queued: items.length });
+  }
+
+  // Industrial visit messages (invitation with Yes / No buttons, follow-up, seat confirmation, day-before reminder): the WhatsApp template
+  // plus the same text by email. Anyone who has opted out (replied STOP) gets nothing; that shows as a failed WhatsApp with the reason.
+  // Each person's WhatsApp consent (the RAMP privacy notice accepted at registration) is kept in consent_records.
+  if (body.kind === "visit_message" && Array.isArray(body.items)) {
+    const items = (body.items as Record<string, unknown>[]).slice(0, 200);
+    const templateName = String(body.template ?? "").trim();
+    if (!VISIT_TEMPLATES.has(templateName)) return json(400, { error: "not a visit template" });
+    const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+    const { data: tpl } = await db.from("communication_templates").select("language")
+      .eq("org_id", IEDUP_ORG_ID).eq("template_type", "whatsapp").eq("template_name", templateName).eq("status", "approved").limit(1).maybeSingle();
+    if (!tpl) return json(409, { error: `template ${templateName} is not approved yet` });
+    const gate = await orgServiceGate(db, IEDUP_ORG_ID);
+    if (!gate.allowed) return json(402, { error: gate.reason });
+    const floor = typeof gate.floor === "number" ? gate.floor : null;
+    const cut = (v: unknown, n: number) => String(v ?? "").trim().slice(0, n);
+    const work = (async () => {
+      for (const it of items) {
+        try {
+          const m = cut(it.mobile, 20).replace(/\D/g, "").slice(-10);
+          const nm = cut(it.name, 60).replace(/\s+/g, " ") || "Participant";
+          if (m.length !== 10) continue;
+          const ph = `+91${m}`;
+          const em = cut(it.email, 200);
+          let { data: c } = await db.from("contacts").select("id, first_name, email, phone, opted_out, do_not_whatsapp, do_not_email").eq("org_id", IEDUP_ORG_ID).eq("phone", ph).limit(1).maybeSingle();
+          if (!c) {
+            const ins = await db.from("contacts").insert({ org_id: IEDUP_ORG_ID, first_name: nm, phone: ph, email: em || null, source: "ramp_portal" }).select("id, first_name, email, phone, opted_out, do_not_whatsapp, do_not_email").single();
+            if (ins.error) continue;
+            c = ins.data;
+          }
+          const params = Array.isArray(it.params) ? (it.params as unknown[]).map((v) => cut(v, 150)) : [nm];
+          if (c.opted_out || c.do_not_whatsapp) {
+            await db.from("whatsapp_logs").insert({ org_id: IEDUP_ORG_ID, contact_id: c.id, to_number: ph.slice(1), template_name: templateName, language_code: tpl.language || "en", body_params: params, status: "failed", failed_at: new Date().toISOString(), error_text: "Not sent: this person replied STOP (opted out)" });
+          } else {
+            const { data: had } = await db.from("consent_records").select("id").eq("org_id", IEDUP_ORG_ID).eq("contact_id", c.id).eq("purpose", "up_ramp_programme_messages").limit(1).maybeSingle();
+            if (!had) {
+              const at = cut(it.consent_at, 40);
+              await db.from("consent_records").insert({
+                org_id: IEDUP_ORG_ID, contact_id: c.id, data_principal_identifier: ph, purpose: "up_ramp_programme_messages", channels: ["whatsapp", "email"], status: "granted",
+                consented_at: at && !isNaN(+new Date(at)) ? new Date(at).toISOString() : new Date().toISOString(), source: "UP RAMP registration (privacy notice accepted; logs in with WhatsApp codes)",
+              });
+            }
+            await sendWhatsAppTemplate(db, { orgId: IEDUP_ORG_ID, sender: WA_SENDER_BY_ORG[IEDUP_ORG_ID], contact: c, phone: ph, templateName, languageCode: tpl.language || "en", floor, bodyParams: params });
+          }
+          const lines = Array.isArray(it.email_lines) ? (it.email_lines as unknown[]).map((l) => cut(l, 600)).filter(Boolean).slice(0, 8) : [];
+          const subject = cut(it.email_subject, 150);
+          if (em && subject && lines.length && !c.opted_out && !c.do_not_email) await sendIedupEmail(db, { contactId: c.id, to: em, subject, floor, html: plainEmailHtml(nm, lines) });
+        } catch (e) { console.error("visit message failed", String(e)); }
       }
     })();
     // @ts-ignore EdgeRuntime is provided by the Supabase edge runtime
