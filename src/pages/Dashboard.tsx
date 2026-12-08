@@ -22,6 +22,7 @@ import { ContactsByCategoryChart } from "@/components/Dashboard/ContactsByCatego
 import { SDRDashboard } from "@/components/Dashboard/SDRDashboard";
 import { GamingManagerDashboard } from "@/components/Gaming/GamingManagerDashboard";
 import { GamingCallerDashboard } from "@/components/Gaming/GamingCallerDashboard";
+import { DashboardReportButtons } from "@/components/Gaming/GamingReports";
 import { GAMING_ORG_ID } from "@/components/Gaming/gamingStats";
 import { useUserRole } from "@/hooks/useUserRole";
 import IedupDashboard from "@/pages/IedupDashboard";
@@ -246,11 +247,14 @@ export default function Dashboard() {
     }
     return (
       <DashboardLayout>
-        {isAdmin || isSuperAdmin || isSalesManager ? (
-          <GamingManagerDashboard orgId={effectiveOrgId} />
-        ) : (
-          <GamingCallerDashboard orgId={effectiveOrgId} />
-        )}
+        <div className="space-y-6">
+          <DashboardReportButtons />
+          {isAdmin || isSuperAdmin || isSalesManager ? (
+            <GamingManagerDashboard orgId={effectiveOrgId} />
+          ) : (
+            <GamingCallerDashboard orgId={effectiveOrgId} />
+          )}
+        </div>
       </DashboardLayout>
     );
   }
