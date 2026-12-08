@@ -618,6 +618,12 @@ export default function PipelineBoard() {
     // Use primary phone from contact_phones table, fallback to contact.phone
     const phoneToCall = contact.primaryPhone || contact.phone;
 
+    // Ajimos calls only through Dialuno, never the old calling route that asks for the caller's own number.
+    if (gaming.isGaming && !callViaDialixa) {
+      notify.error("Calling not ready", "Dialuno calling is still loading or is not set up for you. Wait a moment and try again, or ask your manager.");
+      return;
+    }
+
     if (callViaPhone) {
       setDialledIds([contact.id]);
       setPhoneTarget({ id: contact.id, name: [contact.first_name, contact.last_name].filter(Boolean).join(" ") });
@@ -1143,7 +1149,7 @@ export default function PipelineBoard() {
                 Upload Contacts
               </Button>
             )}
-            <QuickDial />
+            {!gaming.isGaming && <QuickDial />}
           </div>
         </div>
 

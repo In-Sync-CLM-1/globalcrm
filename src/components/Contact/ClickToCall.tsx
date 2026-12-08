@@ -13,6 +13,7 @@ import { usePhoneAppStatus } from "@/hooks/usePhoneApp";
 import { useOrgContext } from "@/hooks/useOrgContext";
 import { useDialixaStatus } from "@/hooks/useDialixa";
 import { DialixaCall } from "@/components/Dialuno/DialixaCall";
+import { GAMING_ORG_ID } from "@/components/Gaming/gamingStats";
 import { PhoneCallDialog, type PhoneCallTarget } from "@/components/PhoneApp/PhoneCallDialog";
 
 interface ClickToCallProps {
@@ -48,6 +49,7 @@ export const ClickToCall = (props: ClickToCallProps) => {
   const { data: dialixa } = useDialixaStatus();
   const { effectiveOrgId } = useOrgContext();
   const [phoneTarget, setPhoneTarget] = useState<PhoneCallTarget | null>(null);
+  const notify = useNotification();
   // Ajimos callers with a Dialuno extension call through the softphone.
   if (dialixa?.enabled && dialixa.extension) {
     return (
@@ -57,6 +59,15 @@ export const ClickToCall = (props: ClickToCallProps) => {
         </Button>
         <DialixaCall target={phoneTarget} onClose={() => setPhoneTarget(null)} />
       </>
+    );
+  }
+  // Ajimos calls only through Dialuno: never fall back to the old route that asks for the caller's own number.
+  if (effectiveOrgId === GAMING_ORG_ID) {
+    return (
+      <Button size="icon" variant="default" title="Call"
+        onClick={() => notify.error("Calling not ready", "Dialuno calling is still loading or is not set up for you. Wait a moment and try again, or ask your manager.")}>
+        <Phone className="h-4 w-4" />
+      </Button>
     );
   }
   if (phoneApp?.enabled && effectiveOrgId) {
