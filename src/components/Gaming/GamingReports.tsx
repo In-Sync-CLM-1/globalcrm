@@ -487,13 +487,39 @@ function StagesReport({ c }: { c: Ctx }) {
 /* ------------------------------------------------------------------ the page */
 
 /** Ajimos Reports: cards that each open one report. Callers see only their own figures. */
-export default function GamingReports({ orgId }: { orgId: string }) {
+/** The reports this person may open: managers and callers see different ones. */
+function useShownReports() {
   const { isAdmin, isSuperAdmin, isSalesManager, loading } = useUserRole();
-  const gaming = useGamingAccess();
   const { data: dialixa } = useDialixaStatus();
   const { data: phoneApp } = usePhoneAppStatus();
   const { canAccessFeature } = useFeatureAccess();
   const manager = isAdmin || isSuperAdmin || isSalesManager;
+  const shown = REPORTS.filter((r) => (!r.who || (r.who === "manager") === manager)
+    && (r.key !== "dialixa" || !!dialixa?.reports) && (r.key !== "phones" || !!phoneApp?.enabled) && (r.key !== "attendance" || canAccessFeature("attendance")));
+  return { shown, manager, loading };
+}
+
+/** One-click buttons on the Ajimos dashboard, each opening one report. */
+export function DashboardReportButtons() {
+  const { shown, loading } = useShownReports();
+  if (loading || !shown.length) return null;
+  return (
+    <Card className="rounded-xl p-4 shadow-sm">
+      <p className="mb-3 text-sm font-semibold text-foreground">Reports</p>
+      <div className="flex flex-wrap gap-2">
+        {shown.map((r) => (
+          <Button key={r.key} asChild variant="outline" size="sm" className="gap-2">
+            <Link to={`/reports?report=${r.key}`}><r.icon className="h-4 w-4 text-primary" />{r.title}</Link>
+          </Button>
+        ))}
+      </div>
+    </Card>
+  );
+}
+
+export default function GamingReports({ orgId }: { orgId: string }) {
+  const { shown, manager, loading } = useShownReports();
+  const gaming = useGamingAccess();
   const [userId, setUserId] = useState<string | null>(null);
   useEffect(() => { supabase.auth.getUser().then(({ data }) => setUserId(data.user?.id ?? null)); }, []);
   const { data: callers = [] } = useCallersWithHistory(orgId);
@@ -507,8 +533,6 @@ export default function GamingReports({ orgId }: { orgId: string }) {
   const first = fromParam || format(addDays(parseISO(last), -6), "yyyy-MM-dd");
   const [from, to] = first <= last ? [first, last] : [last, first];
 
-  const shown = REPORTS.filter((r) => (!r.who || (r.who === "manager") === manager)
-    && (r.key !== "dialixa" || !!dialixa?.reports) && (r.key !== "phones" || !!phoneApp?.enabled) && (r.key !== "attendance" || canAccessFeature("attendance")));
   const def = shown.find((r) => r.key === open);
 
   if (loading || !userId) return <DashboardLayout><p className="p-6 text-sm text-muted-foreground">Loading reports…</p></DashboardLayout>;
