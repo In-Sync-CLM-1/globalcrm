@@ -201,7 +201,7 @@ function DashboardLayout({ children }: DashboardLayoutProps) {
           <h1 className="text-lg font-semibold text-primary">In-Sync</h1>
         )}
         <div className="flex items-center gap-1">
-          {!isPlatformAdmin && <QuickDial />}
+          {!isPlatformAdmin && !isGaming && <QuickDial />}
           {!isPlatformAdmin && <NotificationBell />}
           <Button
             variant="ghost"
