@@ -21,6 +21,10 @@ export default defineConfig(({ mode }) => ({
     assetsInlineLimit: 8192,
     rollupOptions: {
       output: {
+        // 'r2' renames every file once, so browsers holding a bad copy from 9 Dec fetch fresh ones.
+        entryFileNames: 'assets/[name]-r2-[hash].js',
+        chunkFileNames: 'assets/[name]-r2-[hash].js',
+        assetFileNames: 'assets/[name]-r2-[hash][extname]',
         manualChunks: (id) => {
           if (id.includes('node_modules')) {
             if (id.includes('@radix-ui') || id.includes('cmdk') || id.includes('vaul')) {
