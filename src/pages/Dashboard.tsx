@@ -1,4 +1,4 @@
-import { useMemo, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useMemo, useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
@@ -17,20 +17,22 @@ import { PipelineFunnelChart } from "@/components/Dashboard/PipelineFunnelChart"
 import { SalesActivityTrend } from "@/components/Dashboard/SalesActivityTrend";
 import { SalesLeaderboard } from "@/components/Dashboard/SalesLeaderboard";
 import { DueTodayCard } from "@/components/Dashboard/DueTodayCard";
-import { CompactDashboard } from "@/components/Dashboard/CompactDashboard";
 import { ContactsByCategoryChart } from "@/components/Dashboard/ContactsByCategoryChart";
-import { SDRDashboard } from "@/components/Dashboard/SDRDashboard";
-import { GamingManagerDashboard } from "@/components/Gaming/GamingManagerDashboard";
-import { GamingCallerDashboard } from "@/components/Gaming/GamingCallerDashboard";
-import { DashboardReportButtons } from "@/components/Gaming/GamingReports";
-import { ViewerDashboard } from "@/components/Viewer/ViewerDashboard";
 import { GAMING_ORG_ID } from "@/components/Gaming/gamingStats";
 import { useUserRole } from "@/hooks/useUserRole";
-import IedupDashboard from "@/pages/IedupDashboard";
 import { IEDUP_ORG_ID } from "@/hooks/useIsIedup";
-import FerventDashboard from "@/pages/FerventDashboard";
 import { FERVENT_ORG_ID } from "@/hooks/useIsFervent";
 import { useUrlDateRange } from "@/hooks/useUrlDateRange";
+
+// Each organisation's dashboard loads only when that organisation opens it.
+const CompactDashboard = lazy(() => import("@/components/Dashboard/CompactDashboard").then((m) => ({ default: m.CompactDashboard })));
+const SDRDashboard = lazy(() => import("@/components/Dashboard/SDRDashboard").then((m) => ({ default: m.SDRDashboard })));
+const GamingManagerDashboard = lazy(() => import("@/components/Gaming/GamingManagerDashboard").then((m) => ({ default: m.GamingManagerDashboard })));
+const GamingCallerDashboard = lazy(() => import("@/components/Gaming/GamingCallerDashboard").then((m) => ({ default: m.GamingCallerDashboard })));
+const DashboardReportButtons = lazy(() => import("@/components/Gaming/GamingReports").then((m) => ({ default: m.DashboardReportButtons })));
+const ViewerDashboard = lazy(() => import("@/components/Viewer/ViewerDashboard").then((m) => ({ default: m.ViewerDashboard })));
+const IedupDashboard = lazy(() => import("@/pages/IedupDashboard"));
+const FerventDashboard = lazy(() => import("@/pages/FerventDashboard"));
 
 const INSYNC_DEMO_ORG_ID = "61f7f96d-e80c-4d9b-a765-8eb32bd3c70d";
 
@@ -233,11 +235,11 @@ export default function Dashboard() {
       <DashboardLayout>
         {effectiveOrgId === GAMING_ORG_ID ? (
           <div className="space-y-6">
-            <DashboardReportButtons />
-            <GamingManagerDashboard orgId={effectiveOrgId} />
+            <Suspense fallback={null}><DashboardReportButtons /></Suspense>
+            <Suspense fallback={<LoadingState message="Loading dashboard..." />}><GamingManagerDashboard orgId={effectiveOrgId} /></Suspense>
           </div>
         ) : (
-          <ViewerDashboard />
+          <Suspense fallback={<LoadingState message="Loading dashboard..." />}><ViewerDashboard /></Suspense>
         )}
       </DashboardLayout>
     );
@@ -245,12 +247,12 @@ export default function Dashboard() {
 
   // IEDUP org: render the dedicated minimal dashboard
   if (effectiveOrgId === IEDUP_ORG_ID) {
-    return <IedupDashboard />;
+    return <Suspense fallback={<LoadingState message="Loading dashboard..." />}><IedupDashboard /></Suspense>;
   }
 
   // Fervent org: render the database-insights dashboard
   if (effectiveOrgId === FERVENT_ORG_ID) {
-    return <FerventDashboard />;
+    return <Suspense fallback={<LoadingState message="Loading dashboard..." />}><FerventDashboard /></Suspense>;
   }
 
   // Gaming org: admins and calling managers see every caller's day; callers see their own targets
@@ -265,11 +267,11 @@ export default function Dashboard() {
     return (
       <DashboardLayout>
         <div className="space-y-6">
-          <DashboardReportButtons />
+          <Suspense fallback={null}><DashboardReportButtons /></Suspense>
           {isAdmin || isSuperAdmin || isSalesManager ? (
-            <GamingManagerDashboard orgId={effectiveOrgId} />
+            <Suspense fallback={<LoadingState message="Loading dashboard..." />}><GamingManagerDashboard orgId={effectiveOrgId} /></Suspense>
           ) : (
-            <GamingCallerDashboard orgId={effectiveOrgId} />
+            <Suspense fallback={<LoadingState message="Loading dashboard..." />}><GamingCallerDashboard orgId={effectiveOrgId} /></Suspense>
           )}
         </div>
       </DashboardLayout>
@@ -288,9 +290,9 @@ export default function Dashboard() {
     return (
       <DashboardLayout>
         {isAdmin || isSuperAdmin ? (
-          <CompactDashboard orgId={effectiveOrgId} />
+          <Suspense fallback={<LoadingState message="Loading dashboard..." />}><CompactDashboard orgId={effectiveOrgId} /></Suspense>
         ) : (
-          <SDRDashboard orgId={effectiveOrgId} />
+          <Suspense fallback={<LoadingState message="Loading dashboard..." />}><SDRDashboard orgId={effectiveOrgId} /></Suspense>
         )}
       </DashboardLayout>
     );

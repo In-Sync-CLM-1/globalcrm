@@ -29,8 +29,10 @@ export default defineConfig(({ mode }) => ({
             if (id.includes('@supabase') || id.includes('@tanstack')) {
               return 'vendor-data';
             }
+            // PDF export (jspdf, html2canvas) is loaded only when someone exports: no fixed chunk here, because
+            // a fixed chunk made every page load it at start-up.
             if (id.includes('jspdf') || id.includes('html2canvas')) {
-              return 'vendor-pdf';
+              return undefined;
             }
             if (id.includes('echarts') || id.includes('zrender')) {
               return 'vendor-echarts';
