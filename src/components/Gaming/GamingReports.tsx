@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "react-router-dom";
 import { addDays, format, parseISO } from "date-fns";
 import {
-  ArrowLeft, CalendarDays, ChevronRight, Download, FileText, Headphones, Layers, PhoneMissed, Trophy,
+  ArrowLeft, CalendarDays, ChevronRight, Download, FileText, Headphones, Layers, ListChecks, PhoneMissed, Trophy,
   type LucideIcon,
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
@@ -55,6 +55,7 @@ const REPORTS: ReportDef[] = [
   { key: "dialixa", group: "Call reports", title: "Dialuno calls and talk time", about: "Calls as Dialuno recorded them", icon: Headphones, who: "manager", dates: true },
   { key: "day-wise", group: "Caller reports", title: "Day-wise calling", about: "Each caller, day by day", icon: CalendarDays },
   { key: "team", group: "Caller reports", title: "Team ranking", about: "Calls by caller in the dates chosen", icon: Trophy, who: "caller", dates: true },
+  { key: "dispositions", group: "Outcome reports", title: "Disposition report", about: "Calls by caller, outcome and sub-option", icon: ListChecks, dates: true, callerFilter: true },
   { key: "stages", group: "Outcome reports", title: "Leads by stage", about: "Where the players stand now", icon: Layers },
 ];
 
@@ -174,6 +175,90 @@ function CallsReport({ c, missed }: { c: Ctx; missed?: boolean }) {
         </TableBody>
       </Table>
       <Pager page={page} pages={Math.max(1, Math.ceil(count / PAGE))} onPage={setPage} />
+    </TableCard>
+  );
+}
+
+/* ------------------------------------------------------------------ disposition report */
+
+const NO_OUTCOME = "none";
+
+function DispositionReport({ c }: { c: Ctx }) {
+  const { data: catalog } = useDispositionCatalog(c.orgId);
+  const [dispo, setDispo] = useUrlState("dispo", "all");
+  const [sub, setSub] = useUrlState("sub", "all");
+  const nameOf = useMemo(() => Object.fromEntries(c.callers.map((x) => [x.id, x.name])), [c.callers]);
+  const list = useQuery({
+    queryKey: ["gaming-report-dispositions", c.orgId, c.from, c.to, c.agent],
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc("gaming_disposition_report" as never, { _org: c.orgId, _from: c.from, _to: c.to, _agent: c.agent } as never);
+      if (error) throw error;
+      return ((data ?? []) as { agent_id: string; disposition_id: string | null; sub_disposition_id: string | null; calls: number }[]).map((r) => ({ ...r, calls: Number(r.calls) }));
+    },
+  });
+  // People who call but are not callers (e.g. the calling manager) are shown by name too.
+  const others = [...new Set((list.data ?? []).map((r) => r.agent_id))].filter((id) => !nameOf[id]).sort();
+  const { data: otherNames = {} } = useQuery({
+    queryKey: ["gaming-report-other-names", others.join(",")],
+    queryFn: async () => {
+      const { data } = await supabase.from("profiles").select("id, first_name, last_name").in("id", others);
+      return Object.fromEntries((data ?? []).map((p) => [p.id, [p.first_name, p.last_name].filter(Boolean).join(" ")])) as Record<string, string>;
+    },
+    enabled: others.length > 0,
+  });
+  const dispoName = useMemo(() => Object.fromEntries((catalog?.dispositions ?? []).map((d) => [d.id, d])), [catalog]);
+  const subName = useMemo(() => Object.fromEntries((catalog?.subs ?? []).map((s) => [s.id, s.name])), [catalog]);
+  const subsShown = (catalog?.subs ?? []).filter((s) => s.disposition_id === dispo);
+  const order = (id: string | null) => { const i = (catalog?.dispositions ?? []).findIndex((d) => d.id === id); return i < 0 ? 999 : i; };
+
+  const rows = (list.data ?? [])
+    .filter((r) => dispo === "all" || (dispo === NO_OUTCOME ? !r.disposition_id : r.disposition_id === dispo))
+    .filter((r) => sub === "all" || r.sub_disposition_id === sub)
+    .map((r) => ({
+      agent_id: r.agent_id, caller: nameOf[r.agent_id] ?? otherNames[r.agent_id] ?? "Others",
+      outcome: r.disposition_id ? (dispoName[r.disposition_id]?.name ?? "Other outcome") : "No outcome picked",
+      category: r.disposition_id ? dispoName[r.disposition_id]?.category ?? "neutral" : null,
+      sub: r.sub_disposition_id ? (subName[r.sub_disposition_id] ?? "") : "", calls: r.calls, o: order(r.disposition_id),
+    }))
+    .sort((a, b) => a.caller.localeCompare(b.caller) || a.o - b.o || a.sub.localeCompare(b.sub));
+  const total = rows.reduce((t, r) => t + r.calls, 0);
+
+  return (
+    <TableCard title={`${n(total)} calls`} action={
+      <div className="flex flex-wrap items-center gap-2">
+        <Select value={dispo} onValueChange={(v) => { setDispo(v); setSub("all"); }}>
+          <SelectTrigger className="h-9 w-48" aria-label="Disposition"><SelectValue /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">All dispositions</SelectItem>
+            {(catalog?.dispositions ?? []).map((d) => <SelectItem key={d.id} value={d.id}>{d.name}</SelectItem>)}
+            <SelectItem value={NO_OUTCOME}>No outcome picked</SelectItem>
+          </SelectContent>
+        </Select>
+        <Select value={sub} onValueChange={setSub} disabled={!subsShown.length}>
+          <SelectTrigger className="h-9 w-52" aria-label="Sub-disposition"><SelectValue /></SelectTrigger>
+          <SelectContent><SelectItem value="all">All sub-dispositions</SelectItem>{subsShown.map((s) => <SelectItem key={s.id} value={s.id}>{s.name}</SelectItem>)}</SelectContent>
+        </Select>
+        <ExportButton show={c.canExport} rows={() => rows} disabled={!rows.length} name={`disposition-report-${c.from}-to-${c.to}`}
+          columns={[{ key: "caller", label: "Caller" }, { key: "outcome", label: "Disposition" }, { key: "sub", label: "Sub-disposition" }, { key: "calls", label: "Calls" }]} />
+      </div>
+    }>
+      <Table>
+        <TableHeader><TableRow className="hover:bg-transparent"><TH>Caller</TH><TH>Disposition</TH><TH>Sub-disposition</TH><TH right>Calls</TH><TH right>Share</TH></TableRow></TableHeader>
+        <TableBody>
+          {rows.map((r, i) => (
+            <TableRow key={`${r.agent_id}-${r.outcome}-${r.sub}-${i}`} className={ROW}>
+              <TableCell className={CELL}>{r.caller}</TableCell>
+              <TableCell className={CELL}>{r.category ? <StatusChip tone={CATEGORY_TONE[r.category] ?? "neutral"}>{r.outcome}</StatusChip> : <span className="text-muted-foreground">{r.outcome}</span>}</TableCell>
+              <TableCell className={`${CELL} text-muted-foreground`}>{r.sub}</TableCell>
+              <TableCell className={NUM}>{n(r.calls)}</TableCell>
+              <TableCell className={NUM}>{pct(r.calls, total)}%</TableCell>
+            </TableRow>
+          ))}
+          {list.isSuccess && !rows.length && <Empty cols={5} text="No calls in these dates." />}
+          {list.isLoading && <Empty cols={5} text="Loading…" />}
+          {list.isError && <Empty cols={5} text="The report could not be loaded." />}
+        </TableBody>
+      </Table>
     </TableCard>
   );
 }
@@ -312,7 +397,7 @@ export default function GamingReports({ orgId }: { orgId: string }) {
   const body: Record<string, () => ReactNode> = {
     calls: () => <CallsReport c={c} />, "not-connected": () => <CallsReport c={c} missed />,
     dialixa: () => <DialixaCallReport from={from} to={to} />, "day-wise": () => <DayWiseReport c={c} onFrom={setFrom} onTo={setTo} />,
-    team: () => <TeamReport c={c} />, stages: () => <StagesReport c={c} />,
+    team: () => <TeamReport c={c} />, stages: () => <StagesReport c={c} />, dispositions: () => <DispositionReport c={c} />,
   };
 
   return (
