@@ -59,7 +59,7 @@ const REPORTS: ReportDef[] = [
   { key: "day-wise", group: "Caller reports", title: "Day-wise calling", about: "Each caller, day by day", icon: CalendarDays },
   { key: "team", group: "Caller reports", title: "Team ranking", about: "Calls by caller in the dates chosen", icon: Trophy, who: "caller", dates: true },
   { key: "dispositions", group: "Outcome reports", title: "Disposition report", about: "Callers against outcomes, with totals", icon: ListChecks, dates: true, callerFilter: true },
-  { key: "uploads", group: "Outcome reports", title: "Database by upload", about: "Each upload's players by their latest outcome", icon: Database, who: "manager", dates: true, callerFilter: true },
+  { key: "uploads", group: "Outcome reports", title: "Database by upload", about: "Each upload's contacts by their latest outcome", icon: Database, who: "manager", dates: true, callerFilter: true },
   { key: "stages", group: "Outcome reports", title: "Leads by stage", about: "Where the contacts stand now", icon: Layers },
 ];
 
@@ -343,11 +343,11 @@ function uploadBarOption(bars: { label: string; worked: number; players: number 
     animation: false,
     textStyle: { fontFamily: 'system-ui, -apple-system, "Segoe UI", sans-serif', color: MUTED },
     tooltip: { trigger: "axis", axisPointer: { type: "shadow" }, backgroundColor: "#fff", borderWidth: 0, textStyle: { color: INK, fontSize: 12 },
-      formatter: (ps: unknown) => { const b = shown[(ps as { dataIndex: number }[])[0].dataIndex]; return `<b>${b.label}</b><br/>Called ${b.worked.toLocaleString("en-IN")} of ${b.players.toLocaleString("en-IN")} players (${pct(b.worked, b.players)}%)`; } },
+      formatter: (ps: unknown) => { const b = shown[(ps as { dataIndex: number }[])[0].dataIndex]; return `<b>${b.label}</b><br/>Called ${b.worked.toLocaleString("en-IN")} of ${b.players.toLocaleString("en-IN")} contacts (${pct(b.worked, b.players)}%)`; } },
     grid: { left: 8, right: 56, top: 8, bottom: 8, containLabel: true },
     xAxis: { type: "value", min: 0, max: 100, axisLabel: { color: MUTED, fontSize: 11, formatter: "{value}%" }, splitLine: { lineStyle: { color: GRID } } },
     yAxis: { type: "category", data: shown.map((b) => b.label), axisTick: { show: false }, axisLine: { lineStyle: { color: GRID } }, axisLabel: { color: INK, fontSize: 12 } },
-    series: [{ type: "bar", name: "Players called", data: shown.map((b) => pct(b.worked, b.players)), barMaxWidth: 22, itemStyle: { color: SERIES.dialled, borderRadius: [0, 4, 4, 0] },
+    series: [{ type: "bar", name: "Contacts called", data: shown.map((b) => pct(b.worked, b.players)), barMaxWidth: 22, itemStyle: { color: SERIES.dialled, borderRadius: [0, 4, 4, 0] },
       label: { show: true, position: "right", color: INK, fontSize: 12, fontWeight: 600, formatter: "{c}%" } }],
   } as EChartsOption;
 }
@@ -401,7 +401,7 @@ function UploadReport({ c }: { c: Ctx }) {
   const sum = (f: (r: Up) => number) => rows.reduce((t, r) => t + f(r), 0);
   const label = (r: Up) => (r.at ? when(r.at) : "Added one by one");
   const fixed = [
-    { key: "players", label: "Players", v: (r: Up) => r.players },
+    { key: "players", label: "Contacts", v: (r: Up) => r.players },
     { key: "notcalled", label: "Not called yet", v: (r: Up) => r.players - r.called },
     { key: "noout", label: "Called, no outcome", v: (r: Up) => Math.max(0, r.called - r.outcomes) },
   ];
@@ -414,8 +414,8 @@ function UploadReport({ c }: { c: Ctx }) {
   const span = cols.length + 5;
 
   return (
-    <TableCard title={`${n(rows.filter((r) => r.at).length)} uploads, ${n(sum((r) => r.players))} players`}
-      subtitle={bySub ? `Latest outcome ${dispositions.find((d) => d.id === dispo)?.name ?? ""}, by sub-option` : "Players by their latest outcome"} action={
+    <TableCard title={`${n(rows.filter((r) => r.at).length)} uploads, ${n(sum((r) => r.players))} contacts`}
+      subtitle={bySub ? `Latest outcome ${dispositions.find((d) => d.id === dispo)?.name ?? ""}, by sub-option` : "Contacts by their latest outcome"} action={
       <div className="flex flex-wrap items-center gap-2">
         <Select value={dispo} onValueChange={setDispo}>
           <SelectTrigger className="h-9 w-48" aria-label="Disposition"><SelectValue /></SelectTrigger>
