@@ -22,7 +22,10 @@ import { useUserRole } from "@/hooks/useUserRole";
 import { useViewerScope } from "@/hooks/useViewerScope";
 import { exportToCSV, type ExportColumn } from "@/utils/exportUtils";
 import { CallerDayReport, type DayAttendance } from "./CallerDayReport";
+import type { EChartsOption } from "echarts";
+import { EChart } from "@/components/charts/EChart";
 import { DialixaCallReport } from "./DialixaCallReport";
+import { GRID, INK, MUTED, SERIES } from "./gamingCharts";
 import { CELL, Fig, NUM, Person, ROW, StatusChip, TH, TableCard, type Tone } from "./GamingTable";
 import {
   pct, sumOutcomes, useCallersWithHistory, useDayOutcomes, useDayStats, useDispositionCatalog,
@@ -55,7 +58,7 @@ const REPORTS: ReportDef[] = [
   { key: "dialixa", group: "Call reports", title: "Dialuno calls and talk time", about: "Calls as Dialuno recorded them", icon: Headphones, who: "manager", dates: true },
   { key: "day-wise", group: "Caller reports", title: "Day-wise calling", about: "Each caller, day by day", icon: CalendarDays },
   { key: "team", group: "Caller reports", title: "Team ranking", about: "Calls by caller in the dates chosen", icon: Trophy, who: "caller", dates: true },
-  { key: "dispositions", group: "Outcome reports", title: "Disposition report", about: "Calls by caller, outcome and sub-option", icon: ListChecks, dates: true, callerFilter: true },
+  { key: "dispositions", group: "Outcome reports", title: "Disposition report", about: "Callers against outcomes, with totals", icon: ListChecks, dates: true, callerFilter: true },
   { key: "stages", group: "Outcome reports", title: "Leads by stage", about: "Where the players stand now", icon: Layers },
 ];
 
@@ -183,6 +186,21 @@ function CallsReport({ c, missed }: { c: Ctx; missed?: boolean }) {
 
 const NO_OUTCOME = "none";
 
+function dispoBarOption(bars: { label: string; calls: number }[]): EChartsOption {
+  const shown = bars.slice().reverse(); // largest at the top
+  return {
+    animation: false,
+    textStyle: { fontFamily: 'system-ui, -apple-system, "Segoe UI", sans-serif', color: MUTED },
+    tooltip: { trigger: "axis", axisPointer: { type: "shadow" }, backgroundColor: "#fff", borderWidth: 0, textStyle: { color: INK, fontSize: 12 } },
+    grid: { left: 8, right: 48, top: 8, bottom: 8, containLabel: true },
+    xAxis: { type: "value", min: 0, axisLabel: { color: MUTED, fontSize: 11 }, splitLine: { lineStyle: { color: GRID } } },
+    yAxis: { type: "category", data: shown.map((b) => b.label), axisTick: { show: false }, axisLine: { lineStyle: { color: GRID } }, axisLabel: { color: INK, fontSize: 12 } },
+    series: [{ type: "bar", name: "Calls", data: shown.map((b) => b.calls), barMaxWidth: 26, itemStyle: { color: SERIES.dialled, borderRadius: [0, 4, 4, 0] },
+      label: { show: true, position: "right", color: INK, fontSize: 12, fontWeight: 600, formatter: (p: { value: number }) => p.value.toLocaleString("en-IN") } }],
+  } as EChartsOption;
+}
+
+/** Callers down the side, outcomes across the top (or the chosen outcome's sub-options), with one bar chart of the totals. */
 function DispositionReport({ c }: { c: Ctx }) {
   const { data: catalog } = useDispositionCatalog(c.orgId);
   const [dispo, setDispo] = useUrlState("dispo", "all");
@@ -206,60 +224,90 @@ function DispositionReport({ c }: { c: Ctx }) {
     },
     enabled: others.length > 0,
   });
-  const dispoName = useMemo(() => Object.fromEntries((catalog?.dispositions ?? []).map((d) => [d.id, d])), [catalog]);
-  const subName = useMemo(() => Object.fromEntries((catalog?.subs ?? []).map((s) => [s.id, s.name])), [catalog]);
-  const subsShown = (catalog?.subs ?? []).filter((s) => s.disposition_id === dispo);
-  const order = (id: string | null) => { const i = (catalog?.dispositions ?? []).findIndex((d) => d.id === id); return i < 0 ? 999 : i; };
 
-  const rows = (list.data ?? [])
+  const dispositions = catalog?.dispositions ?? [];
+  const subsOfDispo = (catalog?.subs ?? []).filter((x) => x.disposition_id === dispo);
+  const bySub = dispo !== "all" && dispo !== NO_OUTCOME;
+
+  const filtered = (list.data ?? [])
     .filter((r) => dispo === "all" || (dispo === NO_OUTCOME ? !r.disposition_id : r.disposition_id === dispo))
-    .filter((r) => sub === "all" || r.sub_disposition_id === sub)
-    .map((r) => ({
-      agent_id: r.agent_id, caller: nameOf[r.agent_id] ?? otherNames[r.agent_id] ?? "Others",
-      outcome: r.disposition_id ? (dispoName[r.disposition_id]?.name ?? "Other outcome") : "No outcome picked",
-      category: r.disposition_id ? dispoName[r.disposition_id]?.category ?? "neutral" : null,
-      sub: r.sub_disposition_id ? (subName[r.sub_disposition_id] ?? "") : "", calls: r.calls, o: order(r.disposition_id),
-    }))
-    .sort((a, b) => a.caller.localeCompare(b.caller) || a.o - b.o || a.sub.localeCompare(b.sub));
-  const total = rows.reduce((t, r) => t + r.calls, 0);
+    .filter((r) => sub === "all" || r.sub_disposition_id === sub);
+
+  // Columns: every outcome (plus "No outcome picked"), or the chosen outcome's sub-options.
+  const colKey = (r: { disposition_id: string | null; sub_disposition_id: string | null }) =>
+    bySub ? (r.sub_disposition_id ?? NO_OUTCOME) : (r.disposition_id ?? NO_OUTCOME);
+  const allCols = bySub
+    ? [...subsOfDispo.map((x) => ({ key: x.id, label: x.name })), { key: NO_OUTCOME, label: "No sub-option" }]
+    : [...dispositions.map((d) => ({ key: d.id, label: d.name })), { key: NO_OUTCOME, label: "No outcome picked" }];
+  const colTotal = new Map<string, number>();
+  const grid = new Map<string, Map<string, number>>();
+  for (const r of filtered) {
+    const k = colKey(r);
+    colTotal.set(k, (colTotal.get(k) ?? 0) + r.calls);
+    const row = grid.get(r.agent_id) ?? new Map<string, number>();
+    row.set(k, (row.get(k) ?? 0) + r.calls);
+    grid.set(r.agent_id, row);
+  }
+  const cols = allCols.filter((x) => (colTotal.get(x.key) ?? 0) > 0);
+  const total = [...colTotal.values()].reduce((t, v) => t + v, 0);
+  const rows = [...grid.entries()]
+    .map(([id, m]) => ({ id, caller: nameOf[id] ?? otherNames[id] ?? "Others", cells: m, total: [...m.values()].reduce((t, v) => t + v, 0) }))
+    .sort((a, b) => b.total - a.total || a.caller.localeCompare(b.caller));
+  const bars = cols.map((x) => ({ label: x.label, calls: colTotal.get(x.key) ?? 0 })).sort((a, b) => b.calls - a.calls);
+
+  const exportRows = () => [
+    ...rows.map((r) => ({ caller: r.caller, ...Object.fromEntries(cols.map((x) => [x.key, r.cells.get(x.key) ?? 0])), total: r.total })),
+    { caller: "Total", ...Object.fromEntries(cols.map((x) => [x.key, colTotal.get(x.key) ?? 0])), total },
+  ];
+  const cols5 = cols.length + 2;
 
   return (
-    <TableCard title={`${n(total)} calls`} action={
-      <div className="flex flex-wrap items-center gap-2">
-        <Select value={dispo} onValueChange={(v) => { setDispo(v); setSub("all"); }}>
-          <SelectTrigger className="h-9 w-48" aria-label="Disposition"><SelectValue /></SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">All dispositions</SelectItem>
-            {(catalog?.dispositions ?? []).map((d) => <SelectItem key={d.id} value={d.id}>{d.name}</SelectItem>)}
-            <SelectItem value={NO_OUTCOME}>No outcome picked</SelectItem>
-          </SelectContent>
-        </Select>
-        <Select value={sub} onValueChange={setSub} disabled={!subsShown.length}>
-          <SelectTrigger className="h-9 w-52" aria-label="Sub-disposition"><SelectValue /></SelectTrigger>
-          <SelectContent><SelectItem value="all">All sub-dispositions</SelectItem>{subsShown.map((s) => <SelectItem key={s.id} value={s.id}>{s.name}</SelectItem>)}</SelectContent>
-        </Select>
-        <ExportButton show={c.canExport} rows={() => rows} disabled={!rows.length} name={`disposition-report-${c.from}-to-${c.to}`}
-          columns={[{ key: "caller", label: "Caller" }, { key: "outcome", label: "Disposition" }, { key: "sub", label: "Sub-disposition" }, { key: "calls", label: "Calls" }]} />
-      </div>
-    }>
-      <Table>
-        <TableHeader><TableRow className="hover:bg-transparent"><TH>Caller</TH><TH>Disposition</TH><TH>Sub-disposition</TH><TH right>Calls</TH><TH right>Share</TH></TableRow></TableHeader>
-        <TableBody>
-          {rows.map((r, i) => (
-            <TableRow key={`${r.agent_id}-${r.outcome}-${r.sub}-${i}`} className={ROW}>
-              <TableCell className={CELL}>{r.caller}</TableCell>
-              <TableCell className={CELL}>{r.category ? <StatusChip tone={CATEGORY_TONE[r.category] ?? "neutral"}>{r.outcome}</StatusChip> : <span className="text-muted-foreground">{r.outcome}</span>}</TableCell>
-              <TableCell className={`${CELL} text-muted-foreground`}>{r.sub}</TableCell>
-              <TableCell className={NUM}>{n(r.calls)}</TableCell>
-              <TableCell className={NUM}>{pct(r.calls, total)}%</TableCell>
-            </TableRow>
-          ))}
-          {list.isSuccess && !rows.length && <Empty cols={5} text="No calls in these dates." />}
-          {list.isLoading && <Empty cols={5} text="Loading…" />}
-          {list.isError && <Empty cols={5} text="The report could not be loaded." />}
-        </TableBody>
-      </Table>
-    </TableCard>
+      <TableCard title={`${n(total)} calls`} subtitle={bySub ? `${dispositions.find((d) => d.id === dispo)?.name ?? ""}, by sub-option` : "By disposition"} action={
+        <div className="flex flex-wrap items-center gap-2">
+          <Select value={dispo} onValueChange={(v) => { setDispo(v); setSub("all"); }}>
+            <SelectTrigger className="h-9 w-48" aria-label="Disposition"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All dispositions</SelectItem>
+              {dispositions.map((d) => <SelectItem key={d.id} value={d.id}>{d.name}</SelectItem>)}
+              <SelectItem value={NO_OUTCOME}>No outcome picked</SelectItem>
+            </SelectContent>
+          </Select>
+          <Select value={sub} onValueChange={setSub} disabled={!subsOfDispo.length}>
+            <SelectTrigger className="h-9 w-52" aria-label="Sub-disposition"><SelectValue /></SelectTrigger>
+            <SelectContent><SelectItem value="all">All sub-dispositions</SelectItem>{subsOfDispo.map((x) => <SelectItem key={x.id} value={x.id}>{x.name}</SelectItem>)}</SelectContent>
+          </Select>
+          <ExportButton show={c.canExport} rows={exportRows} disabled={!rows.length} name={`disposition-report-${c.from}-to-${c.to}`}
+            columns={[{ key: "caller", label: "Caller" }, ...cols.map((x) => ({ key: x.key, label: x.label })), { key: "total", label: "Total" }]} />
+        </div>
+      }>
+        {bars.length > 0 && <div className="px-4 pt-2" style={{ height: Math.max(160, bars.length * 34 + 24) }}><EChart option={dispoBarOption(bars)} /></div>}
+          <Table>
+            <TableHeader><TableRow className="hover:bg-transparent">
+              <TH className="sticky left-0 bg-card">Caller</TH>
+              {cols.map((x) => <TH key={x.key} right className="whitespace-nowrap">{x.label}</TH>)}
+              <TH right>Total</TH>
+            </TableRow></TableHeader>
+            <TableBody>
+              {rows.map((r) => (
+                <TableRow key={r.id} className={ROW}>
+                  <TableCell className={`${CELL} sticky left-0 bg-card whitespace-nowrap`}>{r.caller}</TableCell>
+                  {cols.map((x) => <TableCell key={x.key} className={NUM}><Fig v={r.cells.get(x.key) ?? 0} /></TableCell>)}
+                  <TableCell className={NUM}><Fig v={r.total} bold /></TableCell>
+                </TableRow>
+              ))}
+              {rows.length > 0 && (
+                <TableRow className={`${ROW} border-t-2`}>
+                  <TableCell className={`${CELL} sticky left-0 bg-card font-semibold`}>Total</TableCell>
+                  {cols.map((x) => <TableCell key={x.key} className={NUM}><Fig v={colTotal.get(x.key) ?? 0} bold /></TableCell>)}
+                  <TableCell className={NUM}><Fig v={total} bold /></TableCell>
+                </TableRow>
+              )}
+              {list.isSuccess && !rows.length && <Empty cols={cols5} text="No calls in these dates." />}
+              {list.isLoading && <Empty cols={3} text="Loading…" />}
+              {list.isError && <Empty cols={3} text="The report could not be loaded." />}
+            </TableBody>
+          </Table>
+      </TableCard>
   );
 }
 
