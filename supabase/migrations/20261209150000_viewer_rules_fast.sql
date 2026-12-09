@@ -16,13 +16,6 @@ BEGIN
   END LOOP;
 END $p$;
 
-ALTER POLICY viewer_reads_scope ON public.contacts
-  USING ((SELECT public.is_dashboard_viewer()) AND org_id = (SELECT get_user_org_id(auth.uid()))
-         AND assigned_to IN (SELECT v.user_id FROM public.viewer_scope v WHERE v.viewer_id = (SELECT auth.uid())));
-ALTER POLICY viewer_reads_scope ON public.attendance_records
-  USING ((SELECT public.is_dashboard_viewer()) AND org_id = (SELECT get_user_org_id(auth.uid()))
-         AND user_id IN (SELECT v.user_id FROM public.viewer_scope v WHERE v.viewer_id = (SELECT auth.uid())));
-
 -- A second read rule on contacts/attendance made the database check every organisation's rows (OR of two rules).
 -- The viewer case now sits inside the existing rule, so reads go straight to the organisation's rows again.
 DROP POLICY IF EXISTS viewer_reads_scope ON public.contacts;
