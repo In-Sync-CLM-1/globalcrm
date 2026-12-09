@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "react-router-dom";
 import { addDays, format, parseISO } from "date-fns";
 import {
-  ArrowLeft, CalendarDays, ChevronRight, Download, FileText, Headphones, Layers, ListChecks, PhoneMissed, Trophy,
+  ArrowLeft, CalendarDays, ChevronRight, Database, Download, FileText, Headphones, Layers, ListChecks, PhoneMissed, Trophy,
   type LucideIcon,
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
@@ -59,6 +59,7 @@ const REPORTS: ReportDef[] = [
   { key: "day-wise", group: "Caller reports", title: "Day-wise calling", about: "Each caller, day by day", icon: CalendarDays },
   { key: "team", group: "Caller reports", title: "Team ranking", about: "Calls by caller in the dates chosen", icon: Trophy, who: "caller", dates: true },
   { key: "dispositions", group: "Outcome reports", title: "Disposition report", about: "Callers against outcomes, with totals", icon: ListChecks, dates: true, callerFilter: true },
+  { key: "uploads", group: "Outcome reports", title: "Database by upload", about: "Each upload's players by their latest outcome", icon: Database, who: "manager", dates: true, callerFilter: true },
   { key: "stages", group: "Outcome reports", title: "Leads by stage", about: "Where the contacts stand now", icon: Layers },
 ];
 
@@ -332,6 +333,135 @@ function DispositionReport({ c }: { c: Ctx }) {
   );
 }
 
+/* ------------------------------------------------------------------ database by upload */
+
+interface UploadRow { upload_at: string | null; upload_by: string | null; holder: string | null; players: number; called: number; disposition_id: string | null; sub_disposition_id: string | null; contacts: number }
+
+function uploadBarOption(bars: { label: string; worked: number; players: number }[]): EChartsOption {
+  const shown = bars.slice().reverse(); // newest upload at the top
+  return {
+    animation: false,
+    textStyle: { fontFamily: 'system-ui, -apple-system, "Segoe UI", sans-serif', color: MUTED },
+    tooltip: { trigger: "axis", axisPointer: { type: "shadow" }, backgroundColor: "#fff", borderWidth: 0, textStyle: { color: INK, fontSize: 12 },
+      formatter: (ps: unknown) => { const b = shown[(ps as { dataIndex: number }[])[0].dataIndex]; return `<b>${b.label}</b><br/>Called ${b.worked.toLocaleString("en-IN")} of ${b.players.toLocaleString("en-IN")} players (${pct(b.worked, b.players)}%)`; } },
+    grid: { left: 8, right: 56, top: 8, bottom: 8, containLabel: true },
+    xAxis: { type: "value", min: 0, max: 100, axisLabel: { color: MUTED, fontSize: 11, formatter: "{value}%" }, splitLine: { lineStyle: { color: GRID } } },
+    yAxis: { type: "category", data: shown.map((b) => b.label), axisTick: { show: false }, axisLine: { lineStyle: { color: GRID } }, axisLabel: { color: INK, fontSize: 12 } },
+    series: [{ type: "bar", name: "Players called", data: shown.map((b) => pct(b.worked, b.players)), barMaxWidth: 22, itemStyle: { color: SERIES.dialled, borderRadius: [0, 4, 4, 0] },
+      label: { show: true, position: "right", color: INK, fontSize: 12, fontWeight: 600, formatter: "{c}%" } }],
+  } as EChartsOption;
+}
+
+/** Each upload down the side, its players across the top by latest outcome, and one chart of how much of each upload has been called. */
+function UploadReport({ c }: { c: Ctx }) {
+  const { data: catalog } = useDispositionCatalog(c.orgId);
+  const [dispo, setDispo] = useUrlState("dispo", "all");
+  const nameOf = useMemo(() => Object.fromEntries(c.callers.map((x) => [x.id, x.name])), [c.callers]);
+  const list = useQuery({
+    queryKey: ["gaming-report-uploads", c.orgId, c.from, c.to, c.agent],
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc("gaming_upload_dispositions" as never, { _org: c.orgId, _from: c.from, _to: c.to, _agent: c.agent } as never);
+      if (error) throw error;
+      return ((data ?? []) as UploadRow[]).map((r) => ({ ...r, players: Number(r.players), called: Number(r.called), contacts: Number(r.contacts) }));
+    },
+  });
+  const people = [...new Set((list.data ?? []).flatMap((r) => [r.holder, r.upload_by]).filter((x): x is string => !!x && !nameOf[x]))].sort();
+  const { data: otherNames = {} } = useQuery({
+    queryKey: ["gaming-report-other-names", people.join(",")],
+    queryFn: async () => {
+      const { data } = await supabase.from("profiles").select("id, first_name, last_name").in("id", people);
+      return Object.fromEntries((data ?? []).map((p) => [p.id, [p.first_name, p.last_name].filter(Boolean).join(" ")])) as Record<string, string>;
+    },
+    enabled: people.length > 0,
+  });
+  const who = (id: string | null) => (id ? nameOf[id] ?? otherNames[id] ?? "Others" : "Unassigned");
+
+  const dispositions = catalog?.dispositions ?? [];
+  const bySub = dispo !== "all";
+  const subs = (catalog?.subs ?? []).filter((x) => x.disposition_id === dispo);
+  const allCols = bySub
+    ? [...subs.map((x) => ({ key: x.id, label: x.name })), { key: "none", label: "No sub-option" }]
+    : dispositions.map((d) => ({ key: d.id, label: d.name }));
+
+  type Up = { key: string; at: string | null; by: string | null; holder: string | null; players: number; called: number; outcomes: number; cells: Map<string, number> };
+  const ups = new Map<string, Up>();
+  for (const r of list.data ?? []) {
+    const key = `${r.upload_at}|${r.upload_by}|${r.holder}`;
+    const u = ups.get(key) ?? { key, at: r.upload_at, by: r.upload_by, holder: r.holder, players: r.players, called: r.called, outcomes: 0, cells: new Map() };
+    if (r.disposition_id) {
+      u.outcomes += r.contacts;
+      const col = bySub ? (r.disposition_id === dispo ? r.sub_disposition_id ?? "none" : null) : r.disposition_id;
+      if (col) u.cells.set(col, (u.cells.get(col) ?? 0) + r.contacts);
+    }
+    ups.set(key, u);
+  }
+  const rows = [...ups.values()].sort((a, b) => (a.at === null ? 1 : b.at === null ? -1 : b.at.localeCompare(a.at)));
+  const colTotal = (k: string) => rows.reduce((t, r) => t + (r.cells.get(k) ?? 0), 0);
+  const cols = allCols.filter((x) => colTotal(x.key) > 0);
+  const sum = (f: (r: Up) => number) => rows.reduce((t, r) => t + f(r), 0);
+  const label = (r: Up) => (r.at ? when(r.at) : "Added one by one");
+  const fixed = [
+    { key: "players", label: "Players", v: (r: Up) => r.players },
+    { key: "notcalled", label: "Not called yet", v: (r: Up) => r.players - r.called },
+    { key: "noout", label: "Called, no outcome", v: (r: Up) => Math.max(0, r.called - r.outcomes) },
+  ];
+  const bars = rows.filter((r) => r.at).map((r) => ({ label: `${label(r)} (${n(r.players)})`, worked: r.called, players: r.players }));
+
+  const exportRows = () => [
+    ...rows.map((r) => ({ upload: label(r), holder: who(r.holder), ...Object.fromEntries(fixed.map((f) => [f.key, f.v(r)])), ...Object.fromEntries(cols.map((x) => [x.key, r.cells.get(x.key) ?? 0])) })),
+    { upload: "Total", holder: "", ...Object.fromEntries(fixed.map((f) => [f.key, sum(f.v)])), ...Object.fromEntries(cols.map((x) => [x.key, colTotal(x.key)])) },
+  ];
+  const span = cols.length + 5;
+
+  return (
+    <TableCard title={`${n(rows.filter((r) => r.at).length)} uploads, ${n(sum((r) => r.players))} players`}
+      subtitle={bySub ? `Latest outcome ${dispositions.find((d) => d.id === dispo)?.name ?? ""}, by sub-option` : "Players by their latest outcome"} action={
+      <div className="flex flex-wrap items-center gap-2">
+        <Select value={dispo} onValueChange={setDispo}>
+          <SelectTrigger className="h-9 w-48" aria-label="Disposition"><SelectValue /></SelectTrigger>
+          <SelectContent><SelectItem value="all">All dispositions</SelectItem>{dispositions.map((d) => <SelectItem key={d.id} value={d.id}>{d.name}</SelectItem>)}</SelectContent>
+        </Select>
+        <ExportButton show={c.canExport} rows={exportRows} disabled={!rows.length} name={`database-by-upload-${c.from}-to-${c.to}`}
+          columns={[{ key: "upload", label: "Upload" }, { key: "holder", label: "Mostly with" }, ...fixed.map((f) => ({ key: f.key, label: f.label })), ...cols.map((x) => ({ key: x.key, label: x.label }))]} />
+      </div>
+    }>
+      {bars.length > 0 && (
+        <div className="px-4 pt-3">
+          <p className="text-xs font-medium text-muted-foreground">Share of each upload called so far</p>
+          <div style={{ height: Math.max(160, bars.length * 30 + 24) }}><EChart option={uploadBarOption(bars)} /></div>
+        </div>
+      )}
+      <Table>
+        <TableHeader><TableRow className="hover:bg-transparent">
+          <TH className="sticky left-0 bg-card">Upload</TH><TH>Mostly with</TH>
+          {fixed.map((f) => <TH key={f.key} right>{f.label}</TH>)}
+          {cols.map((x) => <TH key={x.key} right>{x.label}</TH>)}
+        </TableRow></TableHeader>
+        <TableBody>
+          {rows.map((r) => (
+            <TableRow key={r.key} className={ROW}>
+              <TableCell className={`${CELL} sticky left-0 bg-card whitespace-nowrap`}>{label(r)}</TableCell>
+              <TableCell className={`${CELL} whitespace-nowrap text-muted-foreground`}>{who(r.holder)}</TableCell>
+              {fixed.map((f, i) => <TableCell key={f.key} className={NUM}><Fig v={f.v(r)} bold={i === 0} /></TableCell>)}
+              {cols.map((x) => <TableCell key={x.key} className={NUM}><Fig v={r.cells.get(x.key) ?? 0} /></TableCell>)}
+            </TableRow>
+          ))}
+          {rows.length > 0 && (
+            <TableRow className={`${ROW} border-t-2`}>
+              <TableCell className={`${CELL} sticky left-0 bg-card font-semibold`}>Total</TableCell><TableCell className={CELL} />
+              {fixed.map((f) => <TableCell key={f.key} className={NUM}><Fig v={sum(f.v)} bold /></TableCell>)}
+              {cols.map((x) => <TableCell key={x.key} className={NUM}><Fig v={colTotal(x.key)} bold /></TableCell>)}
+            </TableRow>
+          )}
+          {list.isSuccess && !rows.length && <Empty cols={span} text="No uploads in these dates." />}
+          {list.isLoading && <Empty cols={span} text="Loading…" />}
+          {list.isError && <Empty cols={span} text="The report could not be loaded." />}
+        </TableBody>
+      </Table>
+    </TableCard>
+  );
+}
+
 /* ------------------------------------------------------------------ peak hours */
 
 /* ------------------------------------------------------------------ caller reports */
@@ -459,7 +589,8 @@ export default function GamingReports({ orgId }: { orgId: string }) {
   const [toParam, setTo] = useUrlState("to", "");
   const [caller, setCaller] = useUrlState("caller", "all");
   const last = toParam || today;
-  const first = fromParam || format(addDays(parseISO(last), -6), "yyyy-MM-dd");
+  // Database by upload looks at every upload unless dates are chosen; the others open on the last 7 days.
+  const first = fromParam || (open === "uploads" ? "2025-01-01" : format(addDays(parseISO(last), -6), "yyyy-MM-dd"));
   const [from, to] = first <= last ? [first, last] : [last, first];
 
   const def = shown.find((r) => r.key === open);
@@ -472,7 +603,7 @@ export default function GamingReports({ orgId }: { orgId: string }) {
   const body: Record<string, () => ReactNode> = {
     calls: () => <CallsReport c={c} />, "not-connected": () => <CallsReport c={c} missed />,
     dialixa: () => <DialixaCallReport from={from} to={to} />, "day-wise": () => <DayWiseReport c={c} onFrom={setFrom} onTo={setTo} />,
-    team: () => <TeamReport c={c} />, stages: () => <StagesReport c={c} />, dispositions: () => <DispositionReport c={c} />,
+    team: () => <TeamReport c={c} />, stages: () => <StagesReport c={c} />, dispositions: () => <DispositionReport c={c} />, uploads: () => <UploadReport c={c} />,
   };
 
   return (
