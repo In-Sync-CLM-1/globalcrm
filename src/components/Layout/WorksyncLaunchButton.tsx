@@ -1,34 +1,14 @@
-import { useEffect, useState } from "react";
-import { supabase } from "@/integrations/supabase/client";
+import { useState } from "react";
 import { useNotification } from "@/hooks/useNotification";
 import { ListChecks } from "lucide-react";
 import { launchWorksync } from "@/lib/launchWorksync";
 
-// One-click jump into Work-Sync for people who already have an account there
-// (Ajimos is provisioned in its own Work-Sync org). Renders nothing for anyone
-// else, and the lookup never creates an account.
+// Work-Sync link for every user of the platform. People with a Work-Sync account
+// are signed straight in; anyone else lands on Work-Sync's sign-in page. The
+// launch never creates an account.
 export function WorksyncLaunchButton({ onNavigate }: { onNavigate?: () => void }) {
-  const [hasAccess, setHasAccess] = useState(false);
   const [launching, setLaunching] = useState(false);
   const notification = useNotification();
-
-  useEffect(() => {
-    (async () => {
-      const { data } = await supabase.auth.getSession();
-      const token = data.session?.access_token;
-      if (!token) return;
-      try {
-        const res = await fetch("/api/launcher/check-access", { headers: { Authorization: `Bearer ${token}` } });
-        if (!res.ok) return;
-        const body = await res.json();
-        setHasAccess(!!body.worksync);
-      } catch {
-        // Convenience widget: stay silent if the check fails.
-      }
-    })();
-  }, []);
-
-  if (!hasAccess) return null;
 
   const handleClick = async () => {
     setLaunching(true);
