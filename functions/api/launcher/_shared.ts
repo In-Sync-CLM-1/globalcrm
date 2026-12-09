@@ -59,19 +59,3 @@ export async function findUserIdByEmail(
   const match = (data.users || []).find((u) => (u.email || "").toLowerCase() === email.toLowerCase());
   return match?.id ?? null;
 }
-
-// Only organisation admins get the Work-Sync launcher. Read with the caller's
-// own JWT so row-level security applies (a user can only see their own role row).
-export async function isOrgAdmin(env: Env, jwt: string, userId: string): Promise<boolean> {
-  try {
-    const resp = await fetch(
-      `${env.SUPABASE_URL}/rest/v1/user_roles?user_id=eq.${encodeURIComponent(userId)}&is_active=eq.true&select=role`,
-      { headers: { Authorization: `Bearer ${jwt}`, apikey: env.SUPABASE_ANON_KEY } }
-    );
-    if (!resp.ok) return false;
-    const rows: { role: string }[] = await resp.json();
-    return rows.some((r) => r.role === "admin" || r.role === "super_admin");
-  } catch {
-    return false;
-  }
-}
