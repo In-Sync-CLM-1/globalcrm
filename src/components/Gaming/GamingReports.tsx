@@ -54,12 +54,12 @@ interface ReportDef {
 
 const REPORTS: ReportDef[] = [
   { key: "calls", group: "Call reports", title: "Call detail", about: "Every call, with its outcome", icon: FileText, dates: true, callerFilter: true },
-  { key: "not-connected", group: "Call reports", title: "Not-connected calls", about: "Calls that did not reach the player", icon: PhoneMissed, dates: true, callerFilter: true },
+  { key: "not-connected", group: "Call reports", title: "Not-connected calls", about: "Calls that did not reach the contact", icon: PhoneMissed, dates: true, callerFilter: true },
   { key: "dialixa", group: "Call reports", title: "Dialuno calls and talk time", about: "Calls as Dialuno recorded them", icon: Headphones, who: "manager", dates: true },
   { key: "day-wise", group: "Caller reports", title: "Day-wise calling", about: "Each caller, day by day", icon: CalendarDays },
   { key: "team", group: "Caller reports", title: "Team ranking", about: "Calls by caller in the dates chosen", icon: Trophy, who: "caller", dates: true },
   { key: "dispositions", group: "Outcome reports", title: "Disposition report", about: "Callers against outcomes, with totals", icon: ListChecks, dates: true, callerFilter: true },
-  { key: "stages", group: "Outcome reports", title: "Leads by stage", about: "Where the players stand now", icon: Layers },
+  { key: "stages", group: "Outcome reports", title: "Leads by stage", about: "Where the contacts stand now", icon: Layers },
 ];
 
 function ExportButton({ rows, columns, name, show, disabled }: { rows: () => Promise<Record<string, unknown>[]> | Record<string, unknown>[]; columns: ExportColumn[]; name: string; show: boolean; disabled?: boolean }) {
@@ -104,7 +104,7 @@ interface CallRow {
 
 type KeptCall = Omit<CallRow, "contacts" | "call_dispositions" | "call_sub_dispositions"> & { disposition_id: string | null; sub_disposition_id: string | null };
 
-/** Adds player and outcome names to calls read from call_logs_kept (a view, so names are looked up here). */
+/** Adds contact and outcome names to calls read from call_logs_kept (a view, so names are looked up here). */
 async function withNames(rows: KeptCall[], catalog: ReturnType<typeof useDispositionCatalog>["data"]): Promise<CallRow[]> {
   const ids = [...new Set(rows.map((r) => r.contact_id).filter(Boolean))] as string[];
   const people: Record<string, { first_name: string | null; last_name: string | null }> = {};
@@ -154,7 +154,7 @@ function CallsReport({ c, missed }: { c: Ctx; missed?: boolean }) {
     queryFn: () => run(page * PAGE, page * PAGE + PAGE - 1),
     enabled: !!catalog,
   });
-  const player = (r: CallRow) => (r.contacts ? `${r.contacts.first_name ?? ""} ${r.contacts.last_name ?? ""}`.trim() : "") || "Unknown player";
+  const player = (r: CallRow) => (r.contacts ? `${r.contacts.first_name ?? ""} ${r.contacts.last_name ?? ""}`.trim() : "") || "Unknown contact";
   const exportRows = async () => {
     const out: CallRow[] = [];
     for (let i = 0; i < 100; i++) {
@@ -176,11 +176,11 @@ function CallsReport({ c, missed }: { c: Ctx; missed?: boolean }) {
           </Select>
         )}
         <ExportButton show={c.canExport} rows={exportRows} disabled={!count} name={`${missed ? "not-connected-calls" : "call-detail"}-${c.from}-to-${c.to}`}
-          columns={[{ key: "at", label: "Date and time" }, { key: "caller", label: "Caller" }, { key: "player", label: "Player" }, { key: "direction", label: "Direction" }, { key: "outcome", label: "Outcome" }, { key: "sub", label: "Sub-option" }, { key: "talk", label: "Talk time" }]} />
+          columns={[{ key: "at", label: "Date and time" }, { key: "caller", label: "Caller" }, { key: "player", label: "Contact" }, { key: "direction", label: "Direction" }, { key: "outcome", label: "Outcome" }, { key: "sub", label: "Sub-option" }, { key: "talk", label: "Talk time" }]} />
       </div>
     }>
       <Table>
-        <TableHeader><TableRow className="hover:bg-transparent"><TH>When</TH><TH>Caller</TH><TH>Player</TH><TH>Direction</TH><TH>Outcome</TH><TH>Sub-option</TH><TH right>Talk time</TH></TableRow></TableHeader>
+        <TableHeader><TableRow className="hover:bg-transparent"><TH>When</TH><TH>Caller</TH><TH>Contact</TH><TH>Direction</TH><TH>Outcome</TH><TH>Sub-option</TH><TH right>Talk time</TH></TableRow></TableHeader>
         <TableBody>
           {(list.data?.rows ?? []).map((r) => (
             <TableRow key={r.id} className={ROW}>
@@ -386,7 +386,7 @@ function StagesReport({ c }: { c: Ctx }) {
     queryKey: ["gaming-stage-counts", c.orgId, c.manager ? "all" : c.agent],
     queryFn: async () => {
       const { data: st } = await supabase.from("pipeline_stages").select("id, name, stage_order").eq("org_id", c.orgId).order("stage_order");
-      // One caller: the players they hold now plus the players they have called, so a move never shrinks it.
+      // One caller: the contacts they hold now plus the contacts they have called, so a move never shrinks it.
       if (!c.manager && c.agent) {
         const { data, error } = await supabase.rpc("gaming_caller_stage_counts" as never, { _org: c.orgId, _agent: c.agent } as never);
         if (error) throw error;
@@ -402,9 +402,9 @@ function StagesReport({ c }: { c: Ctx }) {
   const rows = stages.data ?? [];
   const total = rows.reduce((t, r) => t + r.count, 0);
   return (
-    <TableCard title={`${n(total)} players`} action={<ExportButton show={c.canExport} disabled={!rows.length} rows={() => rows.map((r) => ({ ...r, share: `${pct(r.count, total)}%` }))} name="leads-by-stage" columns={[{ key: "name", label: "Stage" }, { key: "count", label: "Players" }, { key: "share", label: "Share" }]} />}>
+    <TableCard title={`${n(total)} contacts`} action={<ExportButton show={c.canExport} disabled={!rows.length} rows={() => rows.map((r) => ({ ...r, share: `${pct(r.count, total)}%` }))} name="leads-by-stage" columns={[{ key: "name", label: "Stage" }, { key: "count", label: "Contacts" }, { key: "share", label: "Share" }]} />}>
       <Table>
-        <TableHeader><TableRow className="hover:bg-transparent"><TH>Stage</TH><TH right>Players</TH><TH right>Share</TH></TableRow></TableHeader>
+        <TableHeader><TableRow className="hover:bg-transparent"><TH>Stage</TH><TH right>Contacts</TH><TH right>Share</TH></TableRow></TableHeader>
         <TableBody>{rows.map((r) => <TableRow key={r.id} className={ROW}><TableCell className={CELL}>{r.name}</TableCell><TableCell className={NUM}><Fig v={r.count} bold /></TableCell><TableCell className={NUM}>{pct(r.count, total)}%</TableCell></TableRow>)}</TableBody>
       </Table>
     </TableCard>

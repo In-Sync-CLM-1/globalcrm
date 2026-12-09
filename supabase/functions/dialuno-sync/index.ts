@@ -21,11 +21,11 @@ const EXIT: Record<number, string> = {
   32: "Trunk is down", 37: "Talk abandoned",
 };
 const STATUS: Record<number, string> = {
-  3: "Both answered", 4: "Player answered, caller did not", 5: "Player answered", 6: "Caller answered, player did not",
-  7: "Caller did not answer", 8: "Player did not answer", 9: "Neither answered", 10: "Caller answered",
-  11: "Rejected", 12: "Skipped", 13: "Caller's line failed", 14: "Player's line failed", 15: "Player's line failed",
-  16: "Caller's line failed", 17: "Caller busy", 18: "Caller not found", 19: "Caller busy", 20: "Player hung up in queue",
-  21: "Player hung up",
+  3: "Both answered", 4: "Contact answered, caller did not", 5: "Contact answered", 6: "Caller answered, contact did not",
+  7: "Caller did not answer", 8: "Contact did not answer", 9: "Neither answered", 10: "Caller answered",
+  11: "Rejected", 12: "Skipped", 13: "Caller's line failed", 14: "Contact's line failed", 15: "Contact's line failed",
+  16: "Caller's line failed", 17: "Caller busy", 18: "Caller not found", 19: "Caller busy", 20: "Contact hung up in queue",
+  21: "Contact hung up",
 };
 
 /** "HH:MM:SS" → seconds. */

@@ -22,13 +22,13 @@ const EXIT: Record<number, string> = {
   24: "Operator issue", 28: "System issue", 29: "Unanswered", 31: "Agent not assigned to the number",
   32: "Trunk is down", 37: "Talk abandoned",
 };
-/** callStatus for click-to-call: "from" = the caller (agent), "to" = the player. */
+/** callStatus for click-to-call: "from" = the caller (agent), "to" = the contact. */
 const STATUS: Record<number, string> = {
-  3: "Both answered", 4: "Player answered, caller did not", 5: "Player answered", 6: "Caller answered, player did not",
-  7: "Caller did not answer", 8: "Player did not answer", 9: "Neither answered", 10: "Caller answered",
-  11: "Rejected", 12: "Skipped", 13: "Caller's line failed", 14: "Player's line failed", 15: "Player's line failed",
-  16: "Caller's line failed", 17: "Caller busy", 18: "Caller not found", 19: "Caller busy", 20: "Player hung up in queue",
-  21: "Player hung up",
+  3: "Both answered", 4: "Contact answered, caller did not", 5: "Contact answered", 6: "Caller answered, contact did not",
+  7: "Caller did not answer", 8: "Contact did not answer", 9: "Neither answered", 10: "Caller answered",
+  11: "Rejected", 12: "Skipped", 13: "Caller's line failed", 14: "Contact's line failed", 15: "Contact's line failed",
+  16: "Caller's line failed", 17: "Caller busy", 18: "Caller not found", 19: "Caller busy", 20: "Contact hung up in queue",
+  21: "Contact hung up",
 };
 
 const num = (v: unknown) => { const n = Number(v); return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0; };
@@ -131,7 +131,7 @@ Deno.serve(async (req) => {
       agent = String(num(r.masterAgent) || num(heard[0]) || "");
     }
 
-    // Talk time counts only when the player was on the line.
+    // Talk time counts only when the contact was on the line.
     const playerAnswered = inbound ? num(r.talkDuration) > 0 : [3, 5].includes(status);
     const talk = playerAnswered ? (num(r.custAnswerDuration) || num(r.talkDuration)) : 0;
     const started = ist(r.ivrSTime) ?? ist(r.firstAnswerTime) ?? new Date().toISOString();

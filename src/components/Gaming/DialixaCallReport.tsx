@@ -85,7 +85,7 @@ export function DialixaCallReport({ from, to }: { from: string; to: string }) {
       <Table>
         <TableHeader>
           <TableRow className="hover:bg-transparent">
-            <TH>When</TH><TH>Caller</TH><TH>Player</TH><TH>Direction</TH><TH>Result</TH><TH right>Talk time</TH><TH>Ended by</TH><TH>Outcome saved</TH><TH>Recording</TH>
+            <TH>When</TH><TH>Caller</TH><TH>Contact</TH><TH>Direction</TH><TH>Result</TH><TH right>Talk time</TH><TH>Ended by</TH><TH>Outcome saved</TH><TH>Recording</TH>
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -99,7 +99,7 @@ export function DialixaCallReport({ from, to }: { from: string; to: string }) {
                 <TableCell className={CELL}>{c.direction === "inbound" ? "Incoming" : "Outgoing"}</TableCell>
                 <TableCell className={CELL} title={c.hangup_cause ?? undefined}><StatusChip tone={st.tone}>{st.label}</StatusChip></TableCell>
                 <TableCell className={NUM}>{c.talk_secs ? clock(c.talk_secs) : <Fig v={0} />}</TableCell>
-                <TableCell className={CELL}>{c.disconnected_by === "user" ? "Caller" : c.disconnected_by ? "Player" : <Fig v={0} />}</TableCell>
+                <TableCell className={CELL}>{c.disconnected_by === "user" ? "Caller" : c.disconnected_by ? "Contact" : <Fig v={0} />}</TableCell>
                 <TableCell className={CELL}>{c.outcome ?? <Fig v={0} />}</TableCell>
                 <TableCell className={CELL}>{c.has_recording ? <RecordingButton id={c.id} /> : <Fig v={0} />}</TableCell>
               </TableRow>
