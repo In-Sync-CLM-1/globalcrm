@@ -11,6 +11,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import { cn } from "@/lib/utils";
@@ -47,6 +48,9 @@ export default function ViewController() {
   const [view, setView] = useState<Map<string, boolean>>(new Map());
   const [loadingPerms, setLoadingPerms] = useState(false);
   const [saving, setSaving] = useState(false);
+  // View-only team dashboard: the team members the chosen person may see.
+  const [team, setTeam] = useState<string[]>([]);
+  const [savingTeam, setSavingTeam] = useState(false);
 
   const { data: people = [] } = useQuery({
     queryKey: ["view-controller-people", effectiveOrgId],
@@ -92,6 +96,37 @@ export default function ViewController() {
     return () => { live = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selected[0], effectiveOrgId]);
+
+  // Load the one chosen person's team members.
+  useEffect(() => {
+    if (selected.length !== 1) { setTeam([]); return; }
+    let live = true;
+    supabase.from("viewer_scope" as never).select("user_id").eq("viewer_id", selected[0])
+      .then(({ data }) => { if (live) setTeam(((data ?? []) as { user_id: string }[]).map((r) => r.user_id)); });
+    return () => { live = false; };
+  }, [selected]);
+
+  const saveTeam = async () => {
+    if (selected.length !== 1 || !effectiveOrgId) return;
+    setSavingTeam(true);
+    try {
+      const viewer = selected[0];
+      const { error: delError } = await supabase.from("viewer_scope" as never).delete().eq("viewer_id", viewer);
+      if (delError) throw delError;
+      if (team.length) {
+        const { error } = await supabase.from("viewer_scope" as never)
+          .insert(team.map((user_id) => ({ org_id: effectiveOrgId, viewer_id: viewer, user_id })) as never);
+        if (error) throw error;
+      }
+      notify.success("Saved", team.length
+        ? `${nameOf(viewer)} now sees only the Dashboard and Reports for ${team.length} ${team.length === 1 ? "person" : "people"}.`
+        : `${nameOf(viewer)} is back to normal access.`);
+    } catch (e) {
+      notify.error("Couldn't save", e instanceof Error ? e.message : "Please try again");
+    } finally {
+      setSavingTeam(false);
+    }
+  };
 
   const visible = (path: string) => view.get(path) ?? true;
   const setAll = (on: boolean) => setView(new Map(items.map((i) => [i.path, on])));
@@ -226,6 +261,37 @@ export default function ViewController() {
             )}
           </CardContent>
         </Card>
+
+        {selected.length > 1 && (
+          <p className="text-sm text-muted-foreground">To give someone a view-only team dashboard, choose just that one person.</p>
+        )}
+
+        {selected.length === 1 && (
+          <Card>
+            <CardHeader>
+              <CardTitle>View-only team dashboard</CardTitle>
+              <CardDescription>
+                Tick the team members {nameOf(selected[0])} should see. If anyone is ticked, {nameOf(selected[0])} sees only the
+                Dashboard and Reports, for the ticked people only, and nothing else. Untick everyone to return to normal access.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                {people.filter((p) => p.id !== selected[0]).map((p) => (
+                  <label key={p.id} className="flex items-center gap-2 rounded-md border px-3 py-2 text-sm">
+                    <Checkbox checked={team.includes(p.id)} onCheckedChange={(on) => setTeam((t) => (on ? [...t, p.id] : t.filter((x) => x !== p.id)))} />
+                    {p.name}
+                  </label>
+                ))}
+              </div>
+              <div className="flex justify-end">
+                <Button onClick={saveTeam} disabled={savingTeam}>
+                  {savingTeam && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Save team dashboard
+                </Button>
+              </div>
+            </CardContent>
+          </Card>
+        )}
 
         {selected.length > 0 && (
           <Card>

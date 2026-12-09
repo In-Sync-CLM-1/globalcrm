@@ -2,6 +2,7 @@ import { DailySignInGate } from "@/components/attendance/DailySignInGate";
 import { ReactNode, useEffect, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { MenuLink } from "./MenuLink";
+import { useUserRole } from "@/hooks/useUserRole";
 import { NoViewAccess } from "./NoViewAccess";
 import { useViewPermissions } from "@/hooks/useViewPermissions";
 import { supabase } from "@/integrations/supabase/client";
@@ -164,7 +165,7 @@ function DashboardLayout({ children }: DashboardLayoutProps) {
 
   const isAdmin = userRole === "admin" || userRole === "super_admin";
   // Dashboard viewer: only the dashboard and reports (owner, 2026-12-09).
-  const isViewer = (userRole as string) === "dashboard_viewer";
+  const { isViewer } = useUserRole();
   const viewerPathOk = (p: string) => p === "/dashboard" || p === "/reports";
   const isManager = userRole === "admin" || userRole === "super_admin" || userRole === "sales_manager" || userRole === "support_manager";
 
