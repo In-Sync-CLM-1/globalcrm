@@ -43,7 +43,7 @@ interface Props {
   onTone: (t: string) => void;
 }
 
-/** The softphone at the bottom of every screen. It shows the player's name, never the number. */
+/** The softphone at the bottom of every screen. It shows the contact's name, never the number. */
 export function SoftphonePanel(p: Props) {
   const { call, line } = p;
   const { pathname } = useLocation();
@@ -85,7 +85,7 @@ export function SoftphonePanel(p: Props) {
       </div>
 
       {!call && (
-        <p className="pt-3 text-sm text-muted-foreground">Press Call on a player to start.</p>
+        <p className="pt-3 text-sm text-muted-foreground">Press Call on a contact to start.</p>
       )}
 
       {call && phase !== "next" && <p className="pt-3 text-base font-semibold">{name}</p>}
@@ -175,7 +175,7 @@ function Outcome({ callId, answeredElsewhere, next, onClose, onSaved }: {
 
   const save = async () => {
     if (subs.length > 0 && !sub) { notify.error("Pick a sub-option", ""); return; }
-    // Saving reorders the list, so the next player is fixed now.
+    // Saving reorders the list, so the next contact is fixed now.
     const queued = next;
     setSaving(true);
     const { error } = await supabase.rpc("dialixa_save_outcome" as never, {

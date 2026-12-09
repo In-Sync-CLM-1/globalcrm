@@ -99,7 +99,7 @@ function ActiveDialixa({ api, softphone, extension }: {
   const declineUntil = useRef(0);
   const nextRef = useRef<PhoneCallTarget | null>(null);
   nextRef.current = next;
-  /** Close the current call; in a bulk call, go on to the next player. Set below, once close() exists. */
+  /** Close the current call; in a bulk call, go on to the next contact. Set below, once close() exists. */
   const closeOrNext = useRef<() => void>(() => undefined);
   const ringNo = useRef(0);
 
@@ -215,7 +215,7 @@ function ActiveDialixa({ api, softphone, extension }: {
     return () => window.removeEventListener("beforeunload", warn);
   }, [talking]);
 
-  // Not connected within 10 seconds of dialling: the call is closed (in a bulk call, the next player follows).
+  // Not connected within 10 seconds of dialling: the call is closed (in a bulk call, the next contact follows).
   const waiting = call?.direction === "outbound" && (call.phase === "starting" || call.phase === "ringing") && lineRef.current !== "off" && lineRef.current !== "other-tab";
   const waitingFor = waiting ? call?.contact?.id : undefined;
   useEffect(() => {
@@ -243,7 +243,7 @@ function ActiveDialixa({ api, softphone, extension }: {
       if (a.packets !== lastPackets) { lastPackets = a.packets; lastPacketAt = now; }
       if (a.level > 0.002) lastSoundAt = now;
       if (heldRef.current) { lastPacketAt = now; lastSoundAt = now; return; }
-      // The no-audio rule starts only once sound has flowed, so a player's phone still ringing is never cut.
+      // The no-audio rule starts only once sound has flowed, so a contact's phone still ringing is never cut.
       if ((a.packets > 0 && now - lastPacketAt >= NO_AUDIO_MS) || now - lastSoundAt >= SILENCE_MS) {
         window.clearInterval(t);
         try { await phone.current?.hangup(); } catch { patch({ phase: callRef.current?.callId ? "outcome" : "failed" }); }
@@ -319,7 +319,7 @@ function ActiveDialixa({ api, softphone, extension }: {
     if (!c) return;
     if (c.phase === "incoming") { try { await phone.current?.decline(); } catch { /* caller gave up */ } setCall(null); return; }
     if (c.phase === "talking") { try { await phone.current?.hangup(); } catch { patch({ phase: c.callId ? "outcome" : "failed" }); } return; }
-    // Not answered yet: stop answering for the caller, so the player is not dialled.
+    // Not answered yet: stop answering for the caller, so the contact is not dialled.
     autoAnswerUntil.current = 0;
     close();
   }, [close, patch, setCall]);

@@ -317,7 +317,7 @@ export default function PipelineBoard() {
     queryFn: async () => {
       // First get user IDs that have roles in this org
       // Ajimos: people who have left stay in the list, marked "(left)", so a manager can
-      // find their players and hand them to someone else.
+      // find their contacts and hand them to someone else.
       const keepLeavers = effectiveOrgId === GAMING_ORG_ID;
       let roleQuery = supabase
         .from("user_roles")
@@ -412,7 +412,7 @@ export default function PipelineBoard() {
   });
 
   // Latest-outcome filters run inside the database (pipeline_contacts_outcome), so a filter
-  // matching thousands of players no longer sends their ids back in the request.
+  // matching thousands of contacts no longer sends their ids back in the request.
   const dispositionFilterId = urlFilters.dispositionId;
   const subDispositionFilterId = urlFilters.subDispositionId;
   const { data: contactsData } = useQuery({
@@ -497,7 +497,7 @@ export default function PipelineBoard() {
   // Contacts already dialled in this Next-call run. The list is ordered by last update, so a called
   // contact moves to the top of it; without this it would be offered as the next one again.
   const [dialledIds, setDialledIds] = useState<string[]>([]);
-  // Bulk call through Dialuno: the selected players, called one after another.
+  // Bulk call through Dialuno: the selected contacts, called one after another.
   const [bulkQueue, setBulkQueue] = useState<PhoneCallTarget[] | null>(null);
   const [nextCallMode, setNextCallMode] = useUrlState("nextcall", "");
   const [bulkUploadOpen, setBulkUploadOpen] = useState(false);

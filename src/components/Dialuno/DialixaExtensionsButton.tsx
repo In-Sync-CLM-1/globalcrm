@@ -50,7 +50,7 @@ export function DialixaExtensionsButton() {
   );
 }
 
-/** The gap between calls when a caller calls one player after another. */
+/** The gap between calls when a caller calls one contact after another. */
 function CallGapSetting() {
   const notify = useNotification();
   const queryClient = useQueryClient();
@@ -73,7 +73,7 @@ function CallGapSetting() {
     <div className="mt-4 flex flex-wrap items-center gap-2 border-t pt-4">
       <span className="text-sm font-medium">Gap between calls</span>
       <Input aria-label="Gap between calls in seconds" className="w-24" inputMode="numeric" value={shown} onChange={(e) => setValue(e.target.value.replace(/\D/g, ""))} />
-      <span className="text-sm text-muted-foreground">seconds, after the outcome is saved, before the next player is called.</span>
+      <span className="text-sm text-muted-foreground">seconds, after the outcome is saved, before the next contact is called.</span>
       <Button size="sm" onClick={save} disabled={saving}>{saving ? "Saving…" : "Save"}</Button>
     </div>
   );

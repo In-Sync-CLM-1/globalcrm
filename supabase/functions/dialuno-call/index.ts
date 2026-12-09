@@ -1,6 +1,6 @@
 // Applies to organisation: Ajimos only (checked in dialixa_begin_call).
 // Starts a Dialuno click-to-call: Dialuno rings the caller's agent (the softphone inside the CRM) first,
-// then dials the player. The player's number and the Dialuno token never leave the server.
+// then dials the contact. The contact's number and the Dialuno token never leave the server.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.58.0";
 
 const cors = {
@@ -70,7 +70,7 @@ Deno.serve(async (req) => {
       agentType: "agent_id",
       agent_id: String(target.extension),
       customer: String(target.number),
-      // A player who rings back reaches the caller who last called them (owner, 30 Nov 2026).
+      // A contact who rings back reaches the caller who last called them (owner, 30 Nov 2026).
       // Each new call renews it; if that caller is busy, another caller takes it for that call only.
       sticky: "yes",
       stickyTimeType: "month",
