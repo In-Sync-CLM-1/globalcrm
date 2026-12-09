@@ -47,7 +47,10 @@ export function useUserRole(): UserRoleResult {
 
       const isSalesManager = roles?.some((r) => r.role === "sales_manager") || false;
 
-      const isViewer = roles?.some((r) => (r.role as string) === "dashboard_viewer") || false;
+      // View-only team dashboard: set in the View Controller (team members chosen), or the old role.
+      const { count: scopeCount } = await supabase.from("viewer_scope" as never)
+        .select("user_id", { count: "exact", head: true }).eq("viewer_id", user.id);
+      const isViewer = roles?.some((r) => (r.role as string) === "dashboard_viewer") || (scopeCount ?? 0) > 0;
 
       return { isAdmin, isSuperAdmin, isSalesManager, isViewer };
     },
