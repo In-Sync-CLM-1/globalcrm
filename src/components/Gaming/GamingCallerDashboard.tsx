@@ -6,7 +6,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { Card } from "@/components/ui/card";
 import { LoadingState } from "@/components/common/LoadingState";
 import { useFeatureAccess } from "@/hooks/useFeatureAccess";
-import { DAILY_TARGETS, fmtClock, fmtHM, sumOutcomes, useCallers, useDayOutcomes, useHourlyCounts } from "./gamingStats";
+import { DAILY_TARGETS, fmtClock, fmtHM, sumOutcomes, useCallers, useDayOutcomes, useVolumeBuckets } from "./gamingStats";
 import { PeriodSwitch, StatCard, VolumeCard, connectRate, usePeriod } from "./simpleDashboard";
 
 /** Ajimos caller: their own figures, the day's target, callbacks and one chart. */
@@ -21,7 +21,7 @@ export function GamingCallerDashboard({ orgId }: { orgId: string }) {
   const me = callers.find((c) => c.id === userId);
   const now = useDayOutcomes(orgId, from, to);
   const before = useDayOutcomes(orgId, prevFrom, prevTo);
-  const hourly = useHourlyCounts(orgId, from, to, userId ?? "00000000-0000-0000-0000-000000000000");
+  const buckets = useVolumeBuckets(orgId, from, to, userId ?? "00000000-0000-0000-0000-000000000000");
   const mine = (now.data ?? []).filter((r) => r.agent_id === userId);
   const t = sumOutcomes(mine);
   const p = before.data ? sumOutcomes(before.data.filter((r) => r.agent_id === userId)) : undefined;
@@ -94,7 +94,7 @@ export function GamingCallerDashboard({ orgId }: { orgId: string }) {
         </Card>
       </div>
 
-      <VolumeCard period={period} from={from} to={to} hourly={hourly.data ?? []} days={mine} />
+      <VolumeCard period={period} from={from} to={to} buckets={buckets.data ?? []} />
 
       <Link to="/reports" className="inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline">View your reports <ArrowRight className="h-4 w-4" /></Link>
     </div>
