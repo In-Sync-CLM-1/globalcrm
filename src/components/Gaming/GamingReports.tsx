@@ -102,6 +102,26 @@ interface CallRow {
   call_dispositions: { name: string; category: string | null } | null; call_sub_dispositions: { name: string } | null;
 }
 
+type KeptCall = Omit<CallRow, "contacts" | "call_dispositions" | "call_sub_dispositions"> & { disposition_id: string | null; sub_disposition_id: string | null };
+
+/** Adds player and outcome names to calls read from call_logs_kept (a view, so names are looked up here). */
+async function withNames(rows: KeptCall[], catalog: ReturnType<typeof useDispositionCatalog>["data"]): Promise<CallRow[]> {
+  const ids = [...new Set(rows.map((r) => r.contact_id).filter(Boolean))] as string[];
+  const people: Record<string, { first_name: string | null; last_name: string | null }> = {};
+  for (let i = 0; i < ids.length; i += 150) {
+    const { data } = await supabase.from("contacts").select("id, first_name, last_name").in("id", ids.slice(i, i + 150));
+    for (const p of data ?? []) people[p.id] = { first_name: p.first_name, last_name: p.last_name };
+  }
+  const dispo = Object.fromEntries((catalog?.dispositions ?? []).map((d) => [d.id, { name: d.name, category: d.category ?? null }]));
+  const subs = Object.fromEntries((catalog?.subs ?? []).map((x) => [x.id, { name: x.name }]));
+  return rows.map(({ disposition_id, sub_disposition_id, ...r }) => ({
+    ...r,
+    contacts: r.contact_id ? people[r.contact_id] ?? null : null,
+    call_dispositions: disposition_id ? dispo[disposition_id] ?? null : null,
+    call_sub_dispositions: sub_disposition_id ? subs[sub_disposition_id] ?? null : null,
+  }));
+}
+
 function CallsReport({ c, missed }: { c: Ctx; missed?: boolean }) {
   const { data: catalog } = useDispositionCatalog(c.orgId);
   const [dispo, setDispo] = useUrlState("dispo", "all");
@@ -110,8 +130,9 @@ function CallsReport({ c, missed }: { c: Ctx; missed?: boolean }) {
   const nameOf = useMemo(() => Object.fromEntries(c.callers.map((x) => [x.id, x.name])), [c.callers]);
 
   const run = async (first: number, last: number) => {
-    let q = supabase.from("call_logs")
-      .select("id, started_at, agent_id, direction, status, conversation_duration, contact_id, contacts:contact_id(first_name, last_name), call_dispositions:disposition_id(name, category), call_sub_dispositions:sub_disposition_id(name)", { count: "exact" })
+    // call_logs_kept = live calls plus calls deleted later (from the permanent ledger), so past results never shrink.
+    let q = supabase.from("call_logs_kept" as never)
+      .select("id, started_at, agent_id, direction, status, conversation_duration, contact_id, disposition_id, sub_disposition_id", { count: "exact" })
       .eq("org_id", c.orgId).eq("caller_type", "human")
       .gte("started_at", `${c.from}T00:00:00+05:30`).lt("started_at", `${nextDay(c.to)}T00:00:00+05:30`)
       .order("started_at", { ascending: false }).order("id").range(first, last);
@@ -126,7 +147,7 @@ function CallsReport({ c, missed }: { c: Ctx; missed?: boolean }) {
     } else if (/^[0-9a-f-]{36}$/i.test(dispo)) q = q.eq("disposition_id", dispo);
     const { data, count, error } = await q;
     if (error) throw error;
-    return { rows: (data ?? []) as unknown as CallRow[], count: count ?? 0 };
+    return { rows: await withNames((data ?? []) as unknown as KeptCall[], catalog), count: count ?? 0 };
   };
   const list = useQuery({
     queryKey: ["gaming-report-calls", c.orgId, c.from, c.to, c.agent, dispo, !!missed, page],
@@ -365,9 +386,15 @@ function StagesReport({ c }: { c: Ctx }) {
     queryKey: ["gaming-stage-counts", c.orgId, c.manager ? "all" : c.agent],
     queryFn: async () => {
       const { data: st } = await supabase.from("pipeline_stages").select("id, name, stage_order").eq("org_id", c.orgId).order("stage_order");
+      // One caller: the players they hold now plus the players they have called, so a move never shrinks it.
+      if (!c.manager && c.agent) {
+        const { data, error } = await supabase.rpc("gaming_caller_stage_counts" as never, { _org: c.orgId, _agent: c.agent } as never);
+        if (error) throw error;
+        const by = Object.fromEntries(((data ?? []) as { stage_id: string; players: number }[]).map((r) => [r.stage_id, Number(r.players)]));
+        return (st ?? []).map((s) => ({ id: s.id, name: s.name, count: by[s.id] ?? 0 }));
+      }
       return Promise.all((st ?? []).map(async (s) => {
-        let q = supabase.from("contacts").select("id", { count: "exact", head: true }).eq("org_id", c.orgId).eq("pipeline_stage_id", s.id);
-        if (!c.manager && c.agent) q = q.eq("assigned_to", c.agent);
+        const q = supabase.from("contacts").select("id", { count: "exact", head: true }).eq("org_id", c.orgId).eq("pipeline_stage_id", s.id);
         return { id: s.id, name: s.name, count: (await q).count ?? 0 };
       }));
     },
