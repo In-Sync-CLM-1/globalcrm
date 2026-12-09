@@ -46,6 +46,14 @@ export const useDialixa = () => useContext(Ctx);
 
 /** Dialuno rings the caller's extension within this time of a click, so that ring is answered for them. */
 const RING_WAIT_MS = 45_000;
+/** Owner, 9 Dec 2026: a call that does not connect within 10 seconds of dialling is closed. */
+const CONNECT_WAIT_MS = 10_000;
+/** A ring that arrives this soon after such a call was closed belongs to it and is turned down. */
+const LATE_RING_MS = 20_000;
+/** Owner, 9 Dec 2026: a disconnected call is closed. Nothing arriving on the line for this long = the call is over. */
+const NO_AUDIO_MS = 5_000;
+/** Total silence on the line for this long also means the other side has gone. */
+const SILENCE_MS = 40_000;
 
 /** Ajimos only: keeps the softphone line open while the caller moves between pages. */
 export function DialixaProvider({ children }: { children: ReactNode }) {
@@ -78,7 +86,9 @@ function ActiveDialixa({ api, softphone, extension }: {
   const [line, setLine] = useState<PanelLine>(softphone ? "connecting" : "off");
   const [call, setCallState] = useState<DialixaCallState | null>(null);
   const [muted, setMuted] = useState(false);
-  const [held, setHeld] = useState(false);
+  const [held, setHeldState] = useState(false);
+  const heldRef = useRef(false);
+  const setHeld = useCallback((h: boolean) => { heldRef.current = h; setHeldState(h); }, []);
   const [next, setNextState] = useState<PhoneCallTarget | null>(null);
   const callRef = useRef<DialixaCallState | null>(null);
   const lineRef = useRef<PanelLine>(line);
@@ -86,6 +96,11 @@ function ActiveDialixa({ api, softphone, extension }: {
   const audio = useRef<HTMLAudioElement>(null);
   const handlers = useRef<StartHandlers | null>(null);
   const autoAnswerUntil = useRef(0);
+  const declineUntil = useRef(0);
+  const nextRef = useRef<PhoneCallTarget | null>(null);
+  nextRef.current = next;
+  /** Close the current call; in a bulk call, go on to the next player. Set below, once close() exists. */
+  const closeOrNext = useRef<() => void>(() => undefined);
   const ringNo = useRef(0);
 
   const setCall = useCallback((c: DialixaCallState | null) => { callRef.current = c; setCallState(c); }, []);
@@ -121,6 +136,12 @@ function ActiveDialixa({ api, softphone, extension }: {
               try { await p.decline(); } catch { /* already gone */ }
               patch({ phase: "failed", error: "The microphone could not be used. Allow it for this site and try again." });
             }
+            return;
+          }
+          // The late ring of a call that was already closed for not connecting.
+          if (!c && Date.now() < declineUntil.current) {
+            declineUntil.current = 0;
+            try { await p.decline(); } catch { /* already gone */ }
             return;
           }
           // An unsaved outcome is never lost to a new call.
@@ -194,16 +215,42 @@ function ActiveDialixa({ api, softphone, extension }: {
     return () => window.removeEventListener("beforeunload", warn);
   }, [talking]);
 
-  // Dialuno took the call but never rang this softphone.
-  const ringing = call?.phase === "ringing";
+  // Not connected within 10 seconds of dialling: the call is closed (in a bulk call, the next player follows).
+  const waiting = call?.direction === "outbound" && (call.phase === "starting" || call.phase === "ringing") && lineRef.current !== "off" && lineRef.current !== "other-tab";
+  const waitingFor = waiting ? call?.contact?.id : undefined;
   useEffect(() => {
-    if (!ringing) return;
+    if (!waitingFor) return;
     const t = window.setTimeout(() => {
+      const c = callRef.current;
+      if (!c || c.contact?.id !== waitingFor || (c.phase !== "starting" && c.phase !== "ringing")) return;
       autoAnswerUntil.current = 0;
-      patch({ phase: "failed", error: "Dialuno did not ring your softphone. Try again." });
-    }, RING_WAIT_MS);
+      declineUntil.current = Date.now() + LATE_RING_MS;
+      notify.error("Call closed", "It did not connect within 10 seconds.");
+      closeOrNext.current();
+    }, CONNECT_WAIT_MS);
     return () => window.clearTimeout(t);
-  }, [ringing, patch]);
+  }, [waitingFor, notify]);
+
+  // Disconnected: once nothing more arrives on the line (or only silence for a long time), the call is hung up.
+  const talkingSince = call?.phase === "talking" ? call.since : undefined;
+  useEffect(() => {
+    if (!talkingSince) return;
+    let lastPackets = -1, lastPacketAt = Date.now(), lastSoundAt = Date.now();
+    const t = window.setInterval(async () => {
+      const a = await phone.current?.incomingAudio();
+      if (!a || callRef.current?.phase !== "talking") return;
+      const now = Date.now();
+      if (a.packets !== lastPackets) { lastPackets = a.packets; lastPacketAt = now; }
+      if (a.level > 0.002) lastSoundAt = now;
+      if (heldRef.current) { lastPacketAt = now; lastSoundAt = now; return; }
+      // The no-audio rule starts only once sound has flowed, so a player's phone still ringing is never cut.
+      if ((a.packets > 0 && now - lastPacketAt >= NO_AUDIO_MS) || now - lastSoundAt >= SILENCE_MS) {
+        window.clearInterval(t);
+        try { await phone.current?.hangup(); } catch { patch({ phase: callRef.current?.callId ? "outcome" : "failed" }); }
+      }
+    }, 1000);
+    return () => window.clearInterval(t);
+  }, [talkingSince, patch]);
 
   const place = useCallback(async (target: PhoneCallTarget) => {
     setCall({ phase: "starting", callId: null, contact: target, direction: "outbound" });
@@ -290,6 +337,12 @@ function ActiveDialixa({ api, softphone, extension }: {
     notify.success("Outcome saved", "");
     close();
   }, [close, notify, patch, queryClient]);
+
+  closeOrNext.current = () => {
+    const n = nextRef.current;
+    if (n && handlers.current?.onAdvance) { patch({ phase: "next", contact: n }); return; }
+    close();
+  };
 
   const advance = useCallback(() => {
     const c = callRef.current;
