@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
-import { ArrowRight, BadgeCheck, Phone, PhoneCall, UserCheck } from "lucide-react";
+import { BadgeCheck, Phone, PhoneCall, UserCheck } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Card } from "@/components/ui/card";
 import { LoadingState } from "@/components/common/LoadingState";
@@ -96,7 +96,6 @@ export function GamingCallerDashboard({ orgId }: { orgId: string }) {
 
       <VolumeCard period={period} from={from} to={to} buckets={buckets.data ?? []} />
 
-      <Link to="/reports" className="inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline">View your reports <ArrowRight className="h-4 w-4" /></Link>
     </div>
   );
 }
