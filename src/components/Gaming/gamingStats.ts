@@ -239,3 +239,27 @@ export const sumOutcomes = (rows: DayOutcomes[]): OutcomeTotals =>
     total: t.total + r.total, connected: t.connected + r.connected, interested: t.interested + r.interested, follow_up: t.follow_up + r.follow_up,
     registered: t.registered + r.registered, activated: t.activated + r.activated, not_interested: t.not_interested + r.not_interested,
   }), { total: 0, connected: 0, interested: 0, follow_up: 0, registered: 0, activated: 0, not_interested: 0 });
+
+export interface CallerTalk { agent_id: string; talk_secs: number; clean_calls: number; clean_secs: number }
+
+/** Dialuno talk time per caller; a clean call talks for more than 40 seconds. */
+export function useCallerTalk(orgId: string, from: string, to: string) {
+  return useQuery({
+    queryKey: ["gaming-caller-talk", orgId, from, to],
+    queryFn: async (): Promise<CallerTalk[]> => {
+      const { data, error } = await supabase.rpc("gaming_caller_talk" as never, { _org: orgId, _from: from, _to: to } as never);
+      if (error) throw error;
+      return ((data ?? []) as CallerTalk[]).map((r) => ({
+        agent_id: r.agent_id, talk_secs: Number(r.talk_secs), clean_calls: Number(r.clean_calls), clean_secs: Number(r.clean_secs),
+      }));
+    },
+    enabled: !!orgId && !!from && !!to,
+  });
+}
+
+/** Seconds as "1h 05m 09s", "4m 13s" or "45s". */
+export function fmtTalk(secs: number): string {
+  if (!secs) return "—";
+  const h = Math.floor(secs / 3600), m = Math.floor((secs % 3600) / 60), s = secs % 60;
+  return h ? `${h}h ${String(m).padStart(2, "0")}m ${String(s).padStart(2, "0")}s` : m ? `${m}m ${String(s).padStart(2, "0")}s` : `${s}s`;
+}

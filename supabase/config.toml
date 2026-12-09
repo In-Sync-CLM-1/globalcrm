@@ -225,6 +225,9 @@ verify_jwt = true
 [functions.dialuno-webhook]
 verify_jwt = false
 
+[functions.dialuno-sync]
+verify_jwt = false
+
 # Ajimos Dialuno recordings from their own bucket (signed-in users; who may listen is checked in the function).
 [functions.dialuno-recording]
 verify_jwt = true
