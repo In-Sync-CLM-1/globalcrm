@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { useOrgContext } from "@/hooks/useOrgContext";
 import { supabase } from "@/integrations/supabase/client";
+import { GAMING_ORG_ID } from "@/components/Gaming/gamingStats";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Label } from "@/components/ui/label";
 import {
@@ -37,12 +38,13 @@ export function UserSelector({ selectedUserId, onChange, label = "Assign To" }: 
       setLoading(true);
       const { data, error } = await supabase
         .from("profiles")
-        .select("id, first_name, last_name, email")
+        .select("id, first_name, last_name, email, is_active")
         .eq("org_id", effectiveOrgId)
         .order("first_name");
 
       if (!error && data) {
-        setUsers(data);
+        // Ajimos: never offer someone who has left as the new owner of a contact.
+        setUsers(effectiveOrgId === GAMING_ORG_ID ? data.filter((u) => u.is_active !== false) : data);
       }
       setLoading(false);
     };

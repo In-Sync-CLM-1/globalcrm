@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo, useCallback } from "react";
+import { GAMING_ORG_ID } from "@/components/Gaming/gamingStats";
 import { format } from "date-fns";
 import { supabase } from "@/integrations/supabase/client";
 import { useQuery, useQueryClient, keepPreviousData } from "@tanstack/react-query";
@@ -315,11 +316,15 @@ export default function PipelineBoard() {
     queryKey: ['pipeline-users', effectiveOrgId],
     queryFn: async () => {
       // First get user IDs that have roles in this org
-      const { data: roleData, error: roleError } = await supabase
+      // Ajimos: people who have left stay in the list, marked "(left)", so a manager can
+      // find their players and hand them to someone else.
+      const keepLeavers = effectiveOrgId === GAMING_ORG_ID;
+      let roleQuery = supabase
         .from("user_roles")
-        .select("user_id")
-        .eq("org_id", effectiveOrgId)
-        .eq("is_active", true);
+        .select("user_id, is_active")
+        .eq("org_id", effectiveOrgId);
+      if (!keepLeavers) roleQuery = roleQuery.eq("is_active", true);
+      const { data: roleData, error: roleError } = await roleQuery;
       
       if (roleError) throw roleError;
       
@@ -327,7 +332,8 @@ export default function PipelineBoard() {
         return [] as User[];
       }
       
-      const userIds = roleData.map(r => r.user_id);
+      const activeIds = new Set(roleData.filter(r => r.is_active).map(r => r.user_id));
+      const userIds = [...new Set(roleData.map(r => r.user_id))];
       
       // Then fetch profiles for those users
       const { data, error } = await supabase
@@ -337,7 +343,10 @@ export default function PipelineBoard() {
         .order("first_name");
       
       if (error) throw error;
-      return data as User[];
+      return (data ?? []).map(u => activeIds.has(u.id) ? u : {
+        ...u,
+        last_name: `${u.last_name ?? ""} (left)`.trim(),
+      }) as User[];
     },
     enabled: !!effectiveOrgId,
   });
