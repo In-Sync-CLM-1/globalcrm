@@ -15,7 +15,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { addMonths, differenceInCalendarMonths, format, startOfMonth, subMonths } from "date-fns";
 import { Database, Building2, Mail, Phone, TrendingUp, ArrowRight, SlidersHorizontal, Download, X, UserX, Users, Globe2 } from "lucide-react";
-import * as echarts from "echarts";
+import { echarts } from "@/lib/echarts";
 import { useIsFervent, FERVENT_ORG_ID } from "@/hooks/useIsFervent";
 import { EChart } from "@/components/charts/EChart";
 import { getFerventChartTheme } from "@/components/FerventDashboard/ferventChartTheme";
