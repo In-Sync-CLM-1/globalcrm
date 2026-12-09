@@ -13,6 +13,7 @@ import { Badge } from "@/components/ui/badge";
 import { Plus, Pencil, Trash2, Mail, Phone, MessageSquare, PhoneCall, Link as LinkIcon, Copy } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
 import { useOrgContext } from "@/hooks/useOrgContext";
+import { GAMING_ORG_ID } from "@/components/Gaming/gamingStats";
 import { useDialogState } from "@/hooks/useDialogState";
 import { useNotification } from "@/hooks/useNotification";
 import { useOrgData } from "@/hooks/useOrgData";
@@ -142,7 +143,10 @@ export default function Users() {
   const { isAdmin, isSuperAdmin } = useUserRole();
   const notification = useNotification();
   const queryClient = useQueryClient();
-  const dialog = useDialogState<UserFormData>(initialFormData);
+  // Ajimos: a new user starts as a calling agent with calling switched on.
+  const dialog = useDialogState<UserFormData>(
+    effectiveOrgId === GAMING_ORG_ID ? { ...initialFormData, calling_enabled: true } : initialFormData
+  );
   
   // Fetch designations using useOrgData
   const { data: designations = [], isLoading: designationsLoading } = useOrgData<Designation>(
@@ -643,7 +647,12 @@ export default function Users() {
                       <Label htmlFor="role">Role *</Label>
                       <Select 
                         value={dialog.formData.role} 
-                        onValueChange={(value) => dialog.updateFormData({ role: value as any })}
+                        onValueChange={(value) => dialog.updateFormData(
+                          // Ajimos: a new calling agent has calling switched on.
+                          !dialog.isEditing && effectiveOrgId === GAMING_ORG_ID
+                            ? { role: value as any, calling_enabled: value === "sales_agent" }
+                            : { role: value as any }
+                        )}
                       >
                         <SelectTrigger>
                           <SelectValue />

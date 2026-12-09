@@ -1,6 +1,8 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { getSupabaseClient } from '../_shared/supabaseClient.ts';
 
+const AJIMOS_ORG_ID = 'f07a3fa9-3a30-43bb-af2a-4c35bda2fce8';
+
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
@@ -156,7 +158,8 @@ serve(async (req) => {
           phone: phone || null,
           designation_id: designation_id || null,
           reports_to_user_id: reports_to_user_id || null,
-          calling_enabled: calling_enabled || false,
+          // Ajimos: every new calling agent gets calling switched on (owner, 2026-12-09).
+          calling_enabled: calling_enabled || ((role || 'sales_agent') === 'sales_agent' && requestingUserOrgId === AJIMOS_ORG_ID),
           whatsapp_enabled: whatsapp_enabled || false,
           email_enabled: email_enabled || false,
           sms_enabled: sms_enabled || false,
