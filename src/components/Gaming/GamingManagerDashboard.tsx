@@ -1,5 +1,4 @@
-import { Link } from "react-router-dom";
-import { ArrowRight, BadgeCheck, Phone, PhoneCall, Star, UserCheck } from "lucide-react";
+import { BadgeCheck, Phone, PhoneCall, Star, UserCheck } from "lucide-react";
 import { Table, TableBody, TableCell, TableHeader, TableRow } from "@/components/ui/table";
 import { CELL, Fig, NUM, Person, ROW, TH, TableCard } from "./GamingTable";
 import { fmtTalk, sumOutcomes, useCallerTalk, useCallersWithHistory, useDayOutcomes, useVolumeBuckets } from "./gamingStats";
@@ -76,9 +75,6 @@ export function GamingManagerDashboard({ orgId }: { orgId: string }) {
             )}
           </TableBody>
         </Table>
-        <div className="border-t px-4 py-2.5">
-          <Link to={`/reports?report=productivity&from=${from}&to=${to}`} className="inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline">View detailed report <ArrowRight className="h-4 w-4" /></Link>
-        </div>
       </TableCard>
     </div>
   );
