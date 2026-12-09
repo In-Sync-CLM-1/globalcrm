@@ -1,6 +1,9 @@
 import { DailySignInGate } from "@/components/attendance/DailySignInGate";
 import { ReactNode, useEffect, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
+import { MenuLink } from "./MenuLink";
+import { NoViewAccess } from "./NoViewAccess";
+import { useViewPermissions } from "@/hooks/useViewPermissions";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { ChangePasswordDialog } from "@/components/Auth/ChangePasswordDialog";
@@ -46,6 +49,7 @@ import {
   Clock,
   CalendarOff,
   ClipboardCheck,
+  ScanEye,
 } from "lucide-react";
 import { useNotification } from "@/hooks/useNotification";
 import { OnboardingDialog } from "@/components/Onboarding/OnboardingDialog";
@@ -78,6 +82,8 @@ function DashboardLayout({ children }: DashboardLayoutProps) {
   const { data: phoneApp } = usePhoneAppStatus();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [showOnboarding, setShowOnboarding] = useState(false);
+  const location = useLocation();
+  const { isBlocked } = useViewPermissions();
   const { canAccessFeature, loading: featureAccessLoading } = useFeatureAccess();
   
   // Track module usage and get top modules
@@ -247,98 +253,118 @@ function DashboardLayout({ children }: DashboardLayoutProps) {
                       Platform
                     </p>
                   </div>
-                  <Link
+                  <MenuLink
                     to="/platform-admin"
                     className="flex items-center gap-2 px-2 py-1.5 rounded-md text-sm text-sidebar-foreground bg-sidebar-accent text-sidebar-primary transition-colors"
                     onClick={() => setSidebarOpen(false)}
                   >
                     <ShieldCheck size={16} className="shrink-0" />
                     <span>Command Center</span>
-                  </Link>
+                  </MenuLink>
                 </>
               )}
 
               {/* IEDUP-only minimal navigation: Dashboard + Pipeline + Users */}
               {!isPlatformAdmin && isIedup && (
                 <>
-                  <Link
+                  <MenuLink
                     to="/dashboard"
                     className="flex items-center gap-2 px-2 py-1.5 rounded-md text-sm text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-primary transition-colors"
                     onClick={() => setSidebarOpen(false)}
                   >
                     <LayoutDashboard size={16} className="shrink-0 text-sidebar-muted" />
                     <span>Dashboard</span>
-                  </Link>
-                  <Link
+                  </MenuLink>
+                  <MenuLink
                     to="/pipeline"
                     className="flex items-center gap-2 px-2 py-1.5 rounded-md text-sm text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-primary transition-colors"
                     onClick={() => setSidebarOpen(false)}
                   >
                     <GitBranch size={16} className="shrink-0 text-sidebar-muted" />
                     <span>Pipeline</span>
-                  </Link>
-                  <Link
+                  </MenuLink>
+                  <MenuLink
                     to="/templates"
                     className="flex items-center gap-2 px-2 py-1.5 rounded-md text-sm text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-primary transition-colors"
                     onClick={() => setSidebarOpen(false)}
                   >
                     <FileText size={16} className="shrink-0 text-sidebar-muted" />
                     <span>Templates</span>
-                  </Link>
-                  <Link
+                  </MenuLink>
+                  <MenuLink
                     to="/users"
                     className="flex items-center gap-2 px-2 py-1.5 rounded-md text-sm text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-primary transition-colors"
                     onClick={() => setSidebarOpen(false)}
                   >
                     <UserCog size={16} className="shrink-0 text-sidebar-muted" />
                     <span>Users</span>
-                  </Link>
-                  <Link
+                  </MenuLink>
+                  {isAdmin && (
+                    <MenuLink
+                      to="/view-controller"
+                      className="flex items-center gap-2 px-2 py-1.5 rounded-md text-sm text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-primary transition-colors"
+                      onClick={() => setSidebarOpen(false)}
+                    >
+                      <ScanEye size={16} className="shrink-0 text-sidebar-muted" />
+                      <span>View Controller</span>
+                    </MenuLink>
+                  )}
+                  <MenuLink
                     to="/billing"
                     className="flex items-center gap-2 px-2 py-1.5 rounded-md text-sm text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-primary transition-colors"
                     onClick={() => setSidebarOpen(false)}
                   >
                     <Wallet size={16} className="shrink-0 text-sidebar-muted" />
                     <span>Billing</span>
-                  </Link>
+                  </MenuLink>
                 </>
               )}
 
               {/* Fervent-only minimal navigation: Dashboard + Fervent Database + Users + Billing */}
               {!isPlatformAdmin && isFervent && (
                 <>
-                  <Link
+                  <MenuLink
                     to="/dashboard"
                     className="flex items-center gap-2 px-2 py-1.5 rounded-md text-sm text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-primary transition-colors"
                     onClick={() => setSidebarOpen(false)}
                   >
                     <LayoutDashboard size={16} className="shrink-0 text-sidebar-muted" />
                     <span>Dashboard</span>
-                  </Link>
-                  <Link
+                  </MenuLink>
+                  <MenuLink
                     to="/data-repository"
                     className="flex items-center gap-2 px-2 py-1.5 rounded-md text-sm text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-primary transition-colors"
                     onClick={() => setSidebarOpen(false)}
                   >
                     <List size={16} className="shrink-0 text-sidebar-muted" />
                     <span>Fervent Database</span>
-                  </Link>
-                  <Link
+                  </MenuLink>
+                  <MenuLink
                     to="/users"
                     className="flex items-center gap-2 px-2 py-1.5 rounded-md text-sm text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-primary transition-colors"
                     onClick={() => setSidebarOpen(false)}
                   >
                     <UserCog size={16} className="shrink-0 text-sidebar-muted" />
                     <span>Users</span>
-                  </Link>
-                  <Link
+                  </MenuLink>
+                  {isAdmin && (
+                    <MenuLink
+                      to="/view-controller"
+                      className="flex items-center gap-2 px-2 py-1.5 rounded-md text-sm text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-primary transition-colors"
+                      onClick={() => setSidebarOpen(false)}
+                    >
+                      <ScanEye size={16} className="shrink-0 text-sidebar-muted" />
+                      <span>View Controller</span>
+                    </MenuLink>
+                  )}
+                  <MenuLink
                     to="/billing"
                     className="flex items-center gap-2 px-2 py-1.5 rounded-md text-sm text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-primary transition-colors"
                     onClick={() => setSidebarOpen(false)}
                   >
                     <Wallet size={16} className="shrink-0 text-sidebar-muted" />
                     <span>Billing</span>
-                  </Link>
+                  </MenuLink>
                 </>
               )}
 
@@ -355,24 +381,24 @@ function DashboardLayout({ children }: DashboardLayoutProps) {
               )}
 
               {canAccessFeature("dashboard") && (
-                <Link
+                <MenuLink
                   to="/dashboard"
                   className="flex items-center gap-2 px-2 py-1.5 rounded-md text-sm text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-primary transition-colors"
                   onClick={() => setSidebarOpen(false)}
                 >
                   <LayoutDashboard size={16} className="shrink-0 text-sidebar-muted" />
                   <span>Dashboard</span>
-                </Link>
+                </MenuLink>
               )}
 
-              <Link
+              <MenuLink
                 to="/calendar"
                 className="flex items-center gap-2 px-2 py-1.5 rounded-md text-sm text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-primary transition-colors"
                 onClick={() => setSidebarOpen(false)}
               >
                 <CalendarDays size={16} className="shrink-0 text-sidebar-muted" />
                 <span>Calendar</span>
-              </Link>
+              </MenuLink>
 
               {/* Operations Section */}
               {showOperationsSection && (
@@ -384,47 +410,47 @@ function DashboardLayout({ children }: DashboardLayoutProps) {
               )}
 
               {canAccessFeature("pipeline_stages") && (
-                <Link
+                <MenuLink
                   to="/pipeline"
                   className="flex items-center gap-2 px-2 py-1.5 rounded-md text-sm text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-primary transition-colors"
                   onClick={() => setSidebarOpen(false)}
                 >
                   <GitBranch size={16} className="shrink-0 text-sidebar-muted" />
                   <span>Pipeline</span>
-                </Link>
+                </MenuLink>
               )}
 
               {isGaming && (
-                <Link
+                <MenuLink
                   to="/call-logs"
                   className="flex items-center gap-2 px-2 py-1.5 rounded-md text-sm text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-primary transition-colors"
                   onClick={() => setSidebarOpen(false)}
                 >
                   <PhoneCall size={16} className="shrink-0 text-sidebar-muted" />
                   <span>Call Logs</span>
-                </Link>
+                </MenuLink>
               )}
 
               {canAccessFeature("contacts") && (
-                <Link
+                <MenuLink
                   to="/contacts"
                   className="flex items-center gap-2 px-2 py-1.5 rounded-md text-sm text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-primary transition-colors"
                   onClick={() => setSidebarOpen(false)}
                 >
                   <Contact size={16} className="shrink-0 text-sidebar-muted" />
                   <span>Contacts</span>
-                </Link>
+                </MenuLink>
               )}
 
               {isAdmin && canAccessFeature("ai_calling") && (
-                <Link
+                <MenuLink
                   to="/ai-calling"
                   className="flex items-center gap-2 px-2 py-1.5 rounded-md text-sm text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-primary transition-colors"
                   onClick={() => setSidebarOpen(false)}
                 >
                   <Sparkles size={16} className="shrink-0 text-sidebar-muted" />
                   <span>AI Calling</span>
-                </Link>
+                </MenuLink>
               )}
 
               {(canAccessFeature("campaigns_whatsapp") || canAccessFeature("campaigns_email")) && (
@@ -464,7 +490,7 @@ function DashboardLayout({ children }: DashboardLayoutProps) {
               )}
 
                {canAccessFeature("communications") && (
-               <Link
+               <MenuLink
                  to="/chat"
                  className={`flex items-center gap-2 px-2 py-1.5 rounded-md text-sm transition-colors ${
                    totalUnreadMessages > 0
@@ -483,18 +509,18 @@ function DashboardLayout({ children }: DashboardLayoutProps) {
                      {totalUnreadMessages > 99 ? "99+" : totalUnreadMessages}
                    </span>
                  )}
-               </Link>
+               </MenuLink>
                )}
 
               {canAccessFeature("templates") && (
-                <Link
+                <MenuLink
                   to="/templates"
                   className="flex items-center gap-2 px-2 py-1.5 rounded-md text-sm text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-primary transition-colors"
                   onClick={() => setSidebarOpen(false)}
                 >
                   <FileText size={16} className="shrink-0 text-sidebar-muted" />
                   <span>Templates</span>
-                </Link>
+                </MenuLink>
               )}
 
               {/* HR Section */}
@@ -506,24 +532,24 @@ function DashboardLayout({ children }: DashboardLayoutProps) {
                 </div>
               )}
               {canAccessFeature("attendance") && (
-                <Link
+                <MenuLink
                   to="/attendance"
                   className="flex items-center gap-2 px-2 py-1.5 rounded-md text-sm text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-primary transition-colors"
                   onClick={() => setSidebarOpen(false)}
                 >
                   <Clock size={16} className="shrink-0 text-sidebar-muted" />
                   <span>Attendance</span>
-                </Link>
+                </MenuLink>
               )}
               {canAccessFeature("leave_management") && (
-                <Link
+                <MenuLink
                   to="/leave"
                   className="flex items-center gap-2 px-2 py-1.5 rounded-md text-sm text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-primary transition-colors"
                   onClick={() => setSidebarOpen(false)}
                 >
                   <CalendarOff size={16} className="shrink-0 text-sidebar-muted" />
                   <span>Leave</span>
-                </Link>
+                </MenuLink>
               )}
 
               {canAccessFeature("clients") && (
@@ -534,14 +560,14 @@ function DashboardLayout({ children }: DashboardLayoutProps) {
                     </p>
                   </div>
 
-                  <Link
+                  <MenuLink
                     to="/clients"
                     className="flex items-center gap-2 px-2 py-1.5 rounded-md text-sm text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-primary transition-colors"
                     onClick={() => setSidebarOpen(false)}
                   >
                     <Briefcase size={16} className="shrink-0 text-sidebar-muted" />
                     <span>Clients</span>
-                  </Link>
+                  </MenuLink>
                 </>
               )}
 
@@ -553,74 +579,84 @@ function DashboardLayout({ children }: DashboardLayoutProps) {
                     </p>
                   </div>
                   {canAccessFeature("users") && (
-                    <Link
+                    <MenuLink
                       to="/users"
                       className="flex items-center gap-2 px-2 py-1.5 rounded-md text-sm text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-primary transition-colors"
                       onClick={() => setSidebarOpen(false)}
                     >
                       <UserCog size={16} className="shrink-0 text-sidebar-muted" />
                       <span>Users</span>
-                    </Link>
+                    </MenuLink>
+                  )}
+                  {isAdmin && (
+                    <MenuLink
+                      to="/view-controller"
+                      className="flex items-center gap-2 px-2 py-1.5 rounded-md text-sm text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-primary transition-colors"
+                      onClick={() => setSidebarOpen(false)}
+                    >
+                      <ScanEye size={16} className="shrink-0 text-sidebar-muted" />
+                      <span>View Controller</span>
+                    </MenuLink>
                   )}
                   {canAccessFeature("teams") && (
-                    <Link
+                    <MenuLink
                       to="/teams"
                       className="flex items-center gap-2 px-2 py-1.5 rounded-md text-sm text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-primary transition-colors"
                       onClick={() => setSidebarOpen(false)}
                     >
                       <UsersRound size={16} className="shrink-0 text-sidebar-muted" />
                       <span>Teams</span>
-                    </Link>
+                    </MenuLink>
                   )}
                   {canAccessFeature("designations") && (
-                    <Link
+                    <MenuLink
                       to="/admin/designations"
                       className="flex items-center gap-2 px-2 py-1.5 rounded-md text-sm text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-primary transition-colors"
                       onClick={() => setSidebarOpen(false)}
                     >
                       <Award size={16} className="shrink-0 text-sidebar-muted" />
                       <span>Designations</span>
-                    </Link>
+                    </MenuLink>
                   )}
                   {canAccessFeature("hr_approvals") && (isAdmin || !isGaming) && (
-                    <Link
+                    <MenuLink
                       to="/hr-approvals"
                       className="flex items-center gap-2 px-2 py-1.5 rounded-md text-sm text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-primary transition-colors"
                       onClick={() => setSidebarOpen(false)}
                     >
                       <ClipboardCheck size={16} className="shrink-0 text-sidebar-muted" />
                       <span>HR Approvals</span>
-                    </Link>
+                    </MenuLink>
                   )}
                   {canAccessFeature("hr_approvals") && (isAdmin || !isGaming) && (
-                    <Link
+                    <MenuLink
                       to="/admin/attendance-report"
                       className="flex items-center gap-2 px-2 py-1.5 rounded-md text-sm text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-primary transition-colors"
                       onClick={() => setSidebarOpen(false)}
                     >
                       <BarChart3 size={16} className="shrink-0 text-sidebar-muted" />
                       <span>Attendance Report</span>
-                    </Link>
+                    </MenuLink>
                   )}
                   {canAccessFeature("hr_approvals") && !isGaming && (
-                    <Link
+                    <MenuLink
                       to="/admin/sdr-test"
                       className="flex items-center gap-2 px-2 py-1.5 rounded-md text-sm text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-primary transition-colors"
                       onClick={() => setSidebarOpen(false)}
                     >
                       <Briefcase size={16} className="shrink-0 text-sidebar-muted" />
                       <span>SDR Test</span>
-                    </Link>
+                    </MenuLink>
                   )}
                   {canAccessFeature("approval_matrix") && (
-                    <Link
+                    <MenuLink
                       to="/admin/approval-matrix"
                       className="flex items-center gap-2 px-2 py-1.5 rounded-md text-sm text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-primary transition-colors"
                       onClick={() => setSidebarOpen(false)}
                     >
                       <CheckSquare size={16} className="shrink-0 text-sidebar-muted" />
                       <span>Approvals</span>
-                    </Link>
+                    </MenuLink>
                   )}
                 </>
               )}
@@ -637,69 +673,69 @@ function DashboardLayout({ children }: DashboardLayoutProps) {
                   )}
 
                   {canAccessFeature("pipeline_stages") && (
-                    <Link
+                    <MenuLink
                       to="/admin/pipeline-stages"
                       className="flex items-center gap-2 px-2 py-1.5 rounded-md text-sm text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-primary transition-colors"
                       onClick={() => setSidebarOpen(false)}
                     >
                       <Layers size={16} className="shrink-0 text-sidebar-muted" />
                       <span>Stages</span>
-                    </Link>
+                    </MenuLink>
                   )}
 
                   {canAccessFeature("calling") && (
-                    <Link
+                    <MenuLink
                       to="/admin/call-dispositions"
                       className="flex items-center gap-2 px-2 py-1.5 rounded-md text-sm text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-primary transition-colors"
                       onClick={() => setSidebarOpen(false)}
                     >
                       <PhoneCall size={16} className="shrink-0 text-sidebar-muted" />
                       <span>Dispositions</span>
-                    </Link>
+                    </MenuLink>
                   )}
 
                   {canAccessFeature("custom_fields") && (
-                    <Link
+                    <MenuLink
                       to="/admin/custom-fields"
                       className="flex items-center gap-2 px-2 py-1.5 rounded-md text-sm text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-primary transition-colors"
                       onClick={() => setSidebarOpen(false)}
                     >
                       <Sliders size={16} className="shrink-0 text-sidebar-muted" />
                       <span>Fields</span>
-                    </Link>
+                    </MenuLink>
                   )}
 
                   {canAccessFeature("forms") && (
-                    <Link
+                    <MenuLink
                       to="/admin/forms"
                       className="flex items-center gap-2 px-2 py-1.5 rounded-md text-sm text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-primary transition-colors"
                       onClick={() => setSidebarOpen(false)}
                     >
                       <FileText size={16} className="shrink-0 text-sidebar-muted" />
                       <span>Forms</span>
-                    </Link>
+                    </MenuLink>
                   )}
 
                   {canAccessFeature("organization_settings") && (
-                    <Link
+                    <MenuLink
                       to="/admin"
                       className="flex items-center gap-2 px-2 py-1.5 rounded-md text-sm text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-primary transition-colors"
                       onClick={() => setSidebarOpen(false)}
                     >
                       <Building2 size={16} className="shrink-0 text-sidebar-muted" />
                       <span>Settings</span>
-                    </Link>
+                    </MenuLink>
                   )}
 
                   {userRole === "admin" && (
-                    <Link
+                    <MenuLink
                       to="/admin/data-protection"
                       className="flex items-center gap-2 px-2 py-1.5 rounded-md text-sm text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-primary transition-colors"
                       onClick={() => setSidebarOpen(false)}
                     >
                       <ShieldCheck size={16} className="shrink-0 text-sidebar-muted" />
                       <span>Data Protection</span>
-                    </Link>
+                    </MenuLink>
                   )}
 
                   {showAdminCommunicationSection && (
@@ -711,25 +747,25 @@ function DashboardLayout({ children }: DashboardLayoutProps) {
                   )}
 
                   {canAccessFeature("communications") && (canAccessFeature("campaigns_whatsapp") || canAccessFeature("email_settings") || canAccessFeature("calling")) && (
-                    <Link
+                    <MenuLink
                       to="/admin/communication-settings"
                       className="flex items-center gap-2 px-2 py-1.5 rounded-md text-sm text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-primary transition-colors"
                       onClick={() => setSidebarOpen(false)}
                     >
                       <Settings size={16} className="shrink-0 text-sidebar-muted" />
                       <span>Comm Settings</span>
-                    </Link>
+                    </MenuLink>
                   )}
 
                   {userRole === "admin" && canAccessFeature("communications") && (
-                    <Link
+                    <MenuLink
                       to="/apollo-settings"
                       className="flex items-center gap-2 px-2 py-1.5 pl-6 rounded-md text-sm text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-primary transition-colors"
                       onClick={() => setSidebarOpen(false)}
                     >
                       <Sparkles size={16} className="shrink-0 text-sidebar-muted" />
                       <span>Apollo</span>
-                    </Link>
+                    </MenuLink>
                   )}
 
                 </>
@@ -746,25 +782,25 @@ function DashboardLayout({ children }: DashboardLayoutProps) {
                   )}
 
                   {canAccessFeature("connectors") && (
-                    <Link
+                    <MenuLink
                       to="/admin/connectors"
                       className="flex items-center gap-2 px-2 py-1.5 rounded-md text-sm text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-primary transition-colors"
                       onClick={() => setSidebarOpen(false)}
                     >
                       <Webhook size={16} className="shrink-0 text-sidebar-muted" />
                       <span>Webhooks</span>
-                    </Link>
+                    </MenuLink>
                   )}
 
                   {canAccessFeature("connectors") && (
-                    <Link
+                    <MenuLink
                       to="/admin/outbound-webhooks"
                       className="flex items-center gap-2 px-2 py-1.5 rounded-md text-sm text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-primary transition-colors"
                       onClick={() => setSidebarOpen(false)}
                     >
                       <Send size={16} className="shrink-0 text-sidebar-muted" />
                       <span>Outbound</span>
-                    </Link>
+                    </MenuLink>
                   )}
 
 
@@ -843,7 +879,7 @@ function DashboardLayout({ children }: DashboardLayoutProps) {
           )}
           {!isPlatformAdmin && <SubscriptionStatusBanner />}
           <div className="flex-1 overflow-y-auto overflow-x-hidden p-3 sm:p-4 lg:p-6">
-            <DailySignInGate>{children}</DailySignInGate>
+            {isBlocked(location.pathname) ? <NoViewAccess /> : <DailySignInGate>{children}</DailySignInGate>}
           </div>
         </main>
       </div>

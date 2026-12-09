@@ -66,6 +66,7 @@ const TemplateBuilder = lazyRetry(() => import("./pages/TemplateBuilder"));
 // Lazy loaded pages - Admin
 const TechAdmin = lazyRetry(() => import("./pages/TechAdmin"));
 const Users = lazyRetry(() => import("./pages/Users"));
+const ViewController = lazyRetry(() => import("./pages/ViewController"));
 const Teams = lazyRetry(() => import("./pages/Teams"));
 const PipelineStages = lazyRetry(() => import("./pages/PipelineStages"));
 const CallDispositions = lazyRetry(() => import("./pages/CallDispositions"));
@@ -306,6 +307,12 @@ const App = () => (
             </ProtectedRoute>
           } />
           
+          <Route path="/view-controller" element={
+            <ProtectedRoute requiredRole="admin">
+              <ViewController />
+            </ProtectedRoute>
+          } />
+
           <Route path="/users" element={
             <ProtectedRoute requiredRole="admin" allowManagerOfOrg={GAMING_ORG_ID}>
               <Users />
