@@ -1,3 +1,5 @@
+import { useEffect, useState } from "react";
+import { Input } from "@/components/ui/input";
 import { BadgeCheck, Phone, PhoneCall, Star, UserCheck } from "lucide-react";
 import { Table, TableBody, TableCell, TableHeader, TableRow } from "@/components/ui/table";
 import { CELL, Fig, NUM, Person, ROW, TH, TableCard } from "./GamingTable";
@@ -11,7 +13,13 @@ export function GamingManagerDashboard({ orgId }: { orgId: string }) {
   const now = useDayOutcomes(orgId, from, to);
   const before = useDayOutcomes(orgId, prevFrom, prevTo);
   const buckets = useVolumeBuckets(orgId, from, to);
-  const talk = useCallerTalk(orgId, from, to);
+  // The Callers table has its own From–To dates; they follow the period switch until changed.
+  const [tFrom, setTFrom] = useState(from);
+  const [tTo, setTTo] = useState(to);
+  useEffect(() => { setTFrom(from); setTTo(to); }, [from, to]);
+  const today = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
+  const tableNow = useDayOutcomes(orgId, tFrom, tTo);
+  const talk = useCallerTalk(orgId, tFrom, tTo);
   const talkOf = (ids: (id: string) => boolean) => (talk.data ?? []).filter((r) => ids(r.agent_id)).reduce(
     (a, r) => ({ talk: a.talk + r.talk_secs, clean: a.clean + r.clean_calls, cleanSecs: a.cleanSecs + r.clean_secs }),
     { talk: 0, clean: 0, cleanSecs: 0 });
@@ -19,12 +27,12 @@ export function GamingManagerDashboard({ orgId }: { orgId: string }) {
   const p = before.data ? sumOutcomes(before.data) : undefined;
 
   const rows = callers
-    .map((c) => ({ ...c, ...sumOutcomes((now.data ?? []).filter((r) => r.agent_id === c.id)), ...talkOf((id) => id === c.id) }))
+    .map((c) => ({ ...c, ...sumOutcomes((tableNow.data ?? []).filter((r) => r.agent_id === c.id)), ...talkOf((id) => id === c.id) }))
     .filter((c) => c.active || c.total > 0 || c.talk > 0)
     .sort((a, b) => b.total - a.total || a.name.localeCompare(b.name));
   // Outcomes saved by someone who is not a caller (the manager or an admin), so the table adds up to the figures above.
   const known = new Set(callers.map((c) => c.id));
-  const others = { ...sumOutcomes((now.data ?? []).filter((r) => !known.has(r.agent_id))), ...talkOf((id) => !known.has(id)) };
+  const others = { ...sumOutcomes((tableNow.data ?? []).filter((r) => !known.has(r.agent_id))), ...talkOf((id) => !known.has(id)) };
 
   return (
     <div className="space-y-4">
@@ -43,7 +51,14 @@ export function GamingManagerDashboard({ orgId }: { orgId: string }) {
 
       <VolumeCard period={period} from={from} to={to} buckets={buckets.data ?? []} />
 
-      <TableCard title="Callers">
+      <TableCard title="Callers" action={
+        <div className="flex flex-wrap items-center gap-2 text-sm">
+          <span className="text-muted-foreground">From</span>
+          <Input aria-label="From" type="date" className="h-9 w-40" value={tFrom} max={tTo} onChange={(e) => e.target.value && setTFrom(e.target.value)} />
+          <span className="text-muted-foreground">To</span>
+          <Input aria-label="To" type="date" className="h-9 w-40" value={tTo} min={tFrom} max={today} onChange={(e) => e.target.value && setTTo(e.target.value)} />
+        </div>
+      }>
         <Table>
           <TableHeader>
             <TableRow className="hover:bg-transparent"><TH>Caller</TH><TH right>Calls</TH><TH right>Connected</TH><TH right>Registered</TH><TH right>Activated</TH><TH right>Talk time</TH><TH right>Clean calls</TH><TH right>Clean time</TH></TableRow>
