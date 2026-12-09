@@ -140,7 +140,9 @@ export default function Users() {
   const [actionLoading, setActionLoading] = useState(false);
   
   const { effectiveOrgId, isPlatformAdmin } = useOrgContext();
-  const { isAdmin, isSuperAdmin } = useUserRole();
+  const { isAdmin, isSuperAdmin, isSalesManager } = useUserRole();
+  // Ajimos: the calling manager may add calling agents (owner, 2026-12-09), nothing more.
+  const managerAddsCallers = effectiveOrgId === GAMING_ORG_ID && !!isSalesManager && !isAdmin && !isSuperAdmin && !isPlatformAdmin;
   const notification = useNotification();
   const queryClient = useQueryClient();
   // Ajimos: a new user starts as a calling agent with calling switched on.
@@ -481,9 +483,10 @@ export default function Users() {
             <h1 className="text-3xl font-bold">User Management</h1>
             <p className="text-muted-foreground">Manage your organization's users and roles</p>
           </div>
-          {canManageUsers() && (
+          {(canManageUsers() || managerAddsCallers) && (
             <div className="flex gap-2">
-              <DialixaExtensionsButton />
+              {canManageUsers() && <DialixaExtensionsButton />}
+              {canManageUsers() && (
               <Dialog open={isInviteDialogOpen} onOpenChange={setIsInviteDialogOpen}>
                 <DialogTrigger asChild>
                   <Button variant="outline">
@@ -530,6 +533,7 @@ export default function Users() {
                 </div>
               </DialogContent>
               </Dialog>
+              )}
 
               <Dialog open={dialog.isOpen} onOpenChange={(open) => (open ? dialog.openDialog() : dialog.closeDialog())}>
                 <DialogTrigger asChild>
@@ -659,11 +663,15 @@ export default function Users() {
                         </SelectTrigger>
                         <SelectContent>
                           <SelectItem value="sales_agent">Sales Agent</SelectItem>
-                          <SelectItem value="sales_manager">Sales Manager</SelectItem>
-                          <SelectItem value="support_agent">Support Agent</SelectItem>
-                          <SelectItem value="support_manager">Support Manager</SelectItem>
-                          <SelectItem value="analyst">Analyst</SelectItem>
-                          <SelectItem value="admin">Admin</SelectItem>
+                          {!managerAddsCallers && (
+                            <>
+                              <SelectItem value="sales_manager">Sales Manager</SelectItem>
+                              <SelectItem value="support_agent">Support Agent</SelectItem>
+                              <SelectItem value="support_manager">Support Manager</SelectItem>
+                              <SelectItem value="analyst">Analyst</SelectItem>
+                              <SelectItem value="admin">Admin</SelectItem>
+                            </>
+                          )}
                         </SelectContent>
                       </Select>
                     </div>

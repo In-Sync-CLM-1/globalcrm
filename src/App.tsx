@@ -31,6 +31,7 @@ import PublicForm from "./pages/PublicForm";
 import ProtectedRoute from "./components/Auth/ProtectedRoute";
 import LandingPage from "./pages/LandingPage";
 import Install from "./pages/Install";
+import { GAMING_ORG_ID } from "@/components/Gaming/gamingStats";
 import { LedgerAccessTrail } from "@/lib/LedgerAccessTrail";
 
 // Page loader component
@@ -306,7 +307,7 @@ const App = () => (
           } />
           
           <Route path="/users" element={
-            <ProtectedRoute requiredRole="admin">
+            <ProtectedRoute requiredRole="admin" allowManagerOfOrg={GAMING_ORG_ID}>
               <Users />
             </ProtectedRoute>
           } />

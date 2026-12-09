@@ -53,6 +53,9 @@ serve(async (req) => {
       });
     }
 
+    // Ajimos only: the calling manager (sales_manager) may add calling agents, nothing else.
+    let managerAddsCallersOnly = false;
+
     // Allow either org admins/super_admins OR platform admins
     if (!requestingProfile.is_platform_admin) {
       const { data: userRole, error: roleError } = await supabaseAdmin
@@ -62,7 +65,8 @@ serve(async (req) => {
         .eq('org_id', requestingProfile.org_id)
         .single();
 
-      if (roleError || !userRole || !['admin', 'super_admin'].includes(userRole.role)) {
+      managerAddsCallersOnly = userRole?.role === 'sales_manager' && requestingProfile.org_id === AJIMOS_ORG_ID;
+      if (roleError || !userRole || (!['admin', 'super_admin'].includes(userRole.role) && !managerAddsCallersOnly)) {
         console.error('Role check failed for org admin:', roleError, userRole);
         return new Response(JSON.stringify({ error: 'Insufficient permissions' }), {
           status: 403,
@@ -77,6 +81,13 @@ serve(async (req) => {
 
     const body = await req.json();
     const { action } = body;
+
+    if (managerAddsCallersOnly && (action === 'update' || (body.role && body.role !== 'sales_agent'))) {
+      return new Response(JSON.stringify({ error: 'You can only add calling agents' }), {
+        status: 403,
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      });
+    }
 
     // Handle Create new user (POST without action='update', or action='create')
     if (action !== 'update') {

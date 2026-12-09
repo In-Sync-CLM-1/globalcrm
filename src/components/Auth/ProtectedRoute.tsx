@@ -6,9 +6,11 @@ import { supabase } from "@/integrations/supabase/client";
 interface ProtectedRouteProps {
   children: React.ReactNode;
   requiredRole?: "super_admin" | "admin" | "sales_manager" | "sales_agent" | "support_manager" | "support_agent" | "analyst";
+  /** Also let a sales_manager of this one organisation in. */
+  allowManagerOfOrg?: string;
 }
 
-export default function ProtectedRoute({ children, requiredRole }: ProtectedRouteProps) {
+export default function ProtectedRoute({ children, requiredRole, allowManagerOfOrg }: ProtectedRouteProps) {
   const { session, user, isLoading: authLoading } = useAuth();
   const location = useLocation();
 
@@ -58,13 +60,13 @@ export default function ProtectedRoute({ children, requiredRole }: ProtectedRout
 
   // Only fetch role if user is authenticated and role is required
   const { data: roleData, isLoading: roleLoading } = useQuery({
-    queryKey: ["user-role", user?.id],
+    queryKey: ["user-role-org", user?.id],
     queryFn: async () => {
       if (!user?.id) return null;
 
       const { data, error } = await supabase
         .from("user_roles")
-        .select("role")
+        .select("role, org_id")
         .eq("user_id", user.id)
         .maybeSingle();
 
@@ -130,7 +132,8 @@ export default function ProtectedRoute({ children, requiredRole }: ProtectedRout
       );
     }
 
-    const hasAccess = roleData?.role === "super_admin" || roleData?.role === requiredRole;
+    const hasAccess = roleData?.role === "super_admin" || roleData?.role === requiredRole ||
+      (!!allowManagerOfOrg && roleData?.role === "sales_manager" && roleData?.org_id === allowManagerOfOrg);
 
     if (!hasAccess) {
       return <Navigate to="/dashboard" replace />;
