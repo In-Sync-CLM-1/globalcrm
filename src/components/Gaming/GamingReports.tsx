@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { addDays, format, parseISO } from "date-fns";
 import {
   ArrowLeft, CalendarDays, ChevronRight, Clock, Download, FileText, Headphones, Layers, ListChecks, PhoneMissed, Smartphone, TrendingUp, Trophy, UserCheck, Users,
@@ -519,6 +519,7 @@ export function DashboardReportButtons() {
 
 export default function GamingReports({ orgId }: { orgId: string }) {
   const { shown, manager, loading } = useShownReports();
+  const navigate = useNavigate();
   const gaming = useGamingAccess();
   const [userId, setUserId] = useState<string | null>(null);
   useEffect(() => { supabase.auth.getUser().then(({ data }) => setUserId(data.user?.id ?? null)); }, []);
@@ -552,7 +553,7 @@ export default function GamingReports({ orgId }: { orgId: string }) {
         <div className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-3">
-              <Button variant="outline" size="icon" onClick={() => setOpen("")} aria-label="Back to reports"><ArrowLeft className="h-4 w-4" /></Button>
+              <Button variant="outline" size="icon" onClick={() => navigate("/dashboard")} aria-label="Back to the dashboard"><ArrowLeft className="h-4 w-4" /></Button>
               <div><p className="text-xs text-muted-foreground">Reports › {def.group}</p><h1 className="text-xl font-semibold text-foreground">{def.title}</h1></div>
             </div>
             <div className="flex flex-wrap items-center gap-2">
