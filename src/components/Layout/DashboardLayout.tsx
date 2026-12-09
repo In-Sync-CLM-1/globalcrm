@@ -163,6 +163,9 @@ function DashboardLayout({ children }: DashboardLayoutProps) {
   };
 
   const isAdmin = userRole === "admin" || userRole === "super_admin";
+  // Dashboard viewer: only the dashboard and reports (owner, 2026-12-09).
+  const isViewer = (userRole as string) === "dashboard_viewer";
+  const viewerPathOk = (p: string) => p === "/dashboard" || p === "/reports";
   const isManager = userRole === "admin" || userRole === "super_admin" || userRole === "sales_manager" || userRole === "support_manager";
 
   // Check if sections should be visible
@@ -207,7 +210,7 @@ function DashboardLayout({ children }: DashboardLayoutProps) {
           <h1 className="text-lg font-semibold text-primary">In-Sync</h1>
         )}
         <div className="flex items-center gap-1">
-          {!isPlatformAdmin && !isGaming && <QuickDial />}
+          {!isPlatformAdmin && !isGaming && !isViewer && <QuickDial />}
           {!isPlatformAdmin && <NotificationBell />}
           <Button
             variant="ghost"
@@ -245,6 +248,29 @@ function DashboardLayout({ children }: DashboardLayoutProps) {
 
             {/* Navigation - Compact */}
             <nav className="flex-1 p-2 space-y-0.5 overflow-y-auto scrollbar-hide">
+              {isViewer ? (
+                <>
+                  <MenuLink
+                    to="/dashboard"
+                    className="flex items-center gap-2 px-2 py-1.5 rounded-md text-sm text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-primary transition-colors"
+                    onClick={() => setSidebarOpen(false)}
+                  >
+                    <LayoutDashboard size={16} className="shrink-0 text-sidebar-muted" />
+                    <span>Dashboard</span>
+                  </MenuLink>
+                  {!isGaming && (
+                    <MenuLink
+                      to="/reports"
+                      className="flex items-center gap-2 px-2 py-1.5 rounded-md text-sm text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-primary transition-colors"
+                      onClick={() => setSidebarOpen(false)}
+                    >
+                      <BarChart3 size={16} className="shrink-0 text-sidebar-muted" />
+                      <span>Reports</span>
+                    </MenuLink>
+                  )}
+                </>
+              ) : (
+              <>
               {/* Platform admin: only show Platform link */}
               {isPlatformAdmin && (
                 <>
@@ -809,7 +835,10 @@ function DashboardLayout({ children }: DashboardLayoutProps) {
                 </>
               )}
 
-              <WorksyncLaunchButton onNavigate={() => setSidebarOpen(false)} />
+              </>
+              )}
+
+              {!isViewer && <WorksyncLaunchButton onNavigate={() => setSidebarOpen(false)} />}
             </nav>
 
             {/* Sign out - Compact */}
@@ -879,7 +908,7 @@ function DashboardLayout({ children }: DashboardLayoutProps) {
           )}
           {!isPlatformAdmin && <SubscriptionStatusBanner />}
           <div className="flex-1 overflow-y-auto overflow-x-hidden p-3 sm:p-4 lg:p-6">
-            {isBlocked(location.pathname) ? <NoViewAccess /> : <DailySignInGate>{children}</DailySignInGate>}
+            {isBlocked(location.pathname) || (isViewer && !viewerPathOk(location.pathname)) ? <NoViewAccess /> : isViewer ? children : <DailySignInGate>{children}</DailySignInGate>}
           </div>
         </main>
       </div>

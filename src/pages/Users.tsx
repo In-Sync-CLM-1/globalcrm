@@ -61,7 +61,7 @@ type UserFormData = {
   first_name: string;
   last_name: string;
   phone: string;
-  role: "admin" | "analyst" | "sales_agent" | "sales_manager" | "super_admin" | "support_agent" | "support_manager";
+  role: "admin" | "analyst" | "sales_agent" | "sales_manager" | "super_admin" | "support_agent" | "support_manager" | "dashboard_viewer";
   calling_enabled: boolean;
   whatsapp_enabled: boolean;
   email_enabled: boolean;
@@ -146,6 +146,8 @@ export default function Users() {
   const notification = useNotification();
   const queryClient = useQueryClient();
   // Ajimos: a new user starts as a calling agent with calling switched on.
+  // Dashboard viewer: the users they may see (viewer_scope).
+  const [viewerScope, setViewerScope] = useState<string[]>([]);
   const dialog = useDialogState<UserFormData>(
     effectiveOrgId === GAMING_ORG_ID ? { ...initialFormData, calling_enabled: true } : initialFormData
   );
@@ -229,6 +231,16 @@ export default function Users() {
     return isPlatformAdmin || isAdmin || isSuperAdmin;
   };
 
+  /** Keeps a Dashboard viewer's chosen users in step with the form; clears them for any other role. */
+  const saveViewerScope = async (viewerId: string) => {
+    const { error: delError } = await supabase.from("viewer_scope" as never).delete().eq("viewer_id", viewerId);
+    if (delError) throw new Error(delError.message);
+    if (dialog.formData.role !== "dashboard_viewer" || !viewerScope.length) return;
+    const { error } = await supabase.from("viewer_scope" as never)
+      .insert(viewerScope.map((user_id) => ({ org_id: effectiveOrgId, viewer_id: viewerId, user_id })) as never);
+    if (error) throw new Error(error.message);
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     console.log('[Users] handleSubmit called', { isEditing: dialog.isEditing, formData: dialog.formData });
@@ -284,6 +296,7 @@ export default function Users() {
           const errorMessage = data?.error || error.message || "Failed to update user";
           throw new Error(errorMessage);
         }
+        await saveViewerScope(dialog.editingItem.user_id);
         notification.success("User updated", "User has been updated successfully");
       } else {
         // Create new user via edge function
@@ -308,6 +321,7 @@ export default function Users() {
           const errorMessage = data?.error || error.message || "Failed to create user";
           throw new Error(errorMessage);
         }
+        if (data?.user?.id) await saveViewerScope(data.user.id);
         notification.success("User created", "User has been created successfully");
       }
 
@@ -378,6 +392,8 @@ export default function Users() {
   };
 
   const openEditDialog = async (user: UserRole) => {
+    const { data: scopeRows } = await supabase.from("viewer_scope" as never).select("user_id").eq("viewer_id", user.user_id);
+    setViewerScope(((scopeRows ?? []) as { user_id: string }[]).map((r) => r.user_id));
     // Fetch fresh profile data to ensure we have the latest values
     const { data: freshProfile } = await supabase
       .from("profiles")
@@ -463,6 +479,7 @@ export default function Users() {
       support_manager: "bg-yellow-500",
       support_agent: "bg-orange-500",
       analyst: "bg-gray-500",
+      dashboard_viewer: "bg-teal-600",
     };
     return colors[role] || "bg-gray-500";
   };
@@ -535,7 +552,7 @@ export default function Users() {
               </Dialog>
               )}
 
-              <Dialog open={dialog.isOpen} onOpenChange={(open) => (open ? dialog.openDialog() : dialog.closeDialog())}>
+              <Dialog open={dialog.isOpen} onOpenChange={(open) => (open ? (setViewerScope([]), dialog.openDialog()) : dialog.closeDialog())}>
                 <DialogTrigger asChild>
                   <Button>
                     <Plus className="mr-2 h-4 w-4" />
@@ -669,12 +686,36 @@ export default function Users() {
                               <SelectItem value="support_agent">Support Agent</SelectItem>
                               <SelectItem value="support_manager">Support Manager</SelectItem>
                               <SelectItem value="analyst">Analyst</SelectItem>
+                              <SelectItem value="dashboard_viewer">Dashboard Viewer</SelectItem>
                               <SelectItem value="admin">Admin</SelectItem>
                             </>
                           )}
                         </SelectContent>
                       </Select>
                     </div>
+
+                    {dialog.formData.role === "dashboard_viewer" && (
+                      <div className="space-y-2">
+                        <Label>Users this person can see</Label>
+                        <p className="text-xs text-muted-foreground">They see only the Dashboard and Reports, and only for the users ticked here.</p>
+                        <div className="max-h-48 space-y-1 overflow-y-auto rounded-md border p-2">
+                          {users
+                            .filter((u) => u.user_id !== dialog.editingItem?.user_id && !["admin", "super_admin", "dashboard_viewer"].includes(u.role))
+                            .map((u) => {
+                              const name = `${u.profiles.first_name ?? ""} ${u.profiles.last_name ?? ""}`.trim() || "User";
+                              return (
+                                <label key={u.user_id} className="flex items-center gap-2 text-sm">
+                                  <Checkbox
+                                    checked={viewerScope.includes(u.user_id)}
+                                    onCheckedChange={(on) => setViewerScope((s) => (on ? [...s, u.user_id] : s.filter((x) => x !== u.user_id)))}
+                                  />
+                                  {name}
+                                </label>
+                              );
+                            })}
+                        </div>
+                      </div>
+                    )}
 
                     <div className="space-y-3">
                       <Label>Communication Enablement</Label>

@@ -23,6 +23,7 @@ import { SDRDashboard } from "@/components/Dashboard/SDRDashboard";
 import { GamingManagerDashboard } from "@/components/Gaming/GamingManagerDashboard";
 import { GamingCallerDashboard } from "@/components/Gaming/GamingCallerDashboard";
 import { DashboardReportButtons } from "@/components/Gaming/GamingReports";
+import { ViewerDashboard } from "@/components/Viewer/ViewerDashboard";
 import { GAMING_ORG_ID } from "@/components/Gaming/gamingStats";
 import { useUserRole } from "@/hooks/useUserRole";
 import IedupDashboard from "@/pages/IedupDashboard";
@@ -35,7 +36,7 @@ const INSYNC_DEMO_ORG_ID = "61f7f96d-e80c-4d9b-a765-8eb32bd3c70d";
 
 export default function Dashboard() {
   const { effectiveOrgId, isLoading: orgLoading } = useOrgContext();
-  const { isAdmin, isSuperAdmin, isSalesManager, loading: roleLoading } = useUserRole();
+  const { isAdmin, isSuperAdmin, isSalesManager, isViewer, loading: roleLoading } = useUserRole();
 
   const queryClient = useQueryClient();
   const { triggerEdgeFunctionCheck, checkReminders } = useCallbackReminders();
@@ -225,6 +226,22 @@ export default function Dashboard() {
   };
 
   // EARLY RETURN - All hooks are above this point
+
+  // Dashboard viewer (every organisation): only the chosen users' figures.
+  if (isViewer && effectiveOrgId) {
+    return (
+      <DashboardLayout>
+        {effectiveOrgId === GAMING_ORG_ID ? (
+          <div className="space-y-6">
+            <DashboardReportButtons />
+            <GamingManagerDashboard orgId={effectiveOrgId} />
+          </div>
+        ) : (
+          <ViewerDashboard />
+        )}
+      </DashboardLayout>
+    );
+  }
 
   // IEDUP org: render the dedicated minimal dashboard
   if (effectiveOrgId === IEDUP_ORG_ID) {

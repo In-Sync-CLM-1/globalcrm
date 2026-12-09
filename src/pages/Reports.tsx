@@ -1,3 +1,4 @@
+import { useUserRole } from "@/hooks/useUserRole";
 import { useState, useEffect } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import DashboardLayout from "@/components/Layout/DashboardLayout";
@@ -19,6 +20,7 @@ import { UrlTabs } from "@/components/UrlTabs";
 import { useUrlState } from "@/hooks/useUrlState";
 import { useGamingAccess } from "@/hooks/useGamingAccess";
 import GamingReports from "@/components/Gaming/GamingReports";
+import ViewerReports from "@/components/Viewer/ViewerReports";
 import { GAMING_ORG_ID } from "@/components/Gaming/gamingStats";
 
 interface SalesReport {
@@ -40,7 +42,10 @@ interface PipelineReport {
 /** Ajimos has its own simple Reports page; every other organisation keeps the standard one. */
 export default function Reports() {
   const { effectiveOrgId } = useOrgContext();
+  const { isViewer, loading } = useUserRole();
   if (effectiveOrgId === GAMING_ORG_ID) return <GamingReports orgId={effectiveOrgId} />;
+  if (loading) return null;
+  if (isViewer) return <ViewerReports />;
   return <StandardReports />;
 }
 
