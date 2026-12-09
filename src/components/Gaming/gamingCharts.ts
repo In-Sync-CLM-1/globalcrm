@@ -80,21 +80,55 @@ export function dateHourHeatmapOption(rows: DateHourRow[], hours: number[], meas
 }
 
 /** The simple dashboards' one chart: a single series of thin bars, with the exact figure on hover. */
-export function volumeOption(points: { label: string; calls: number }[]): EChartsOption {
+export interface VolumePoint {
+  label: string; calls: number; connected: number; registered: number; activated: number; talk: number; clean: number; cleanSecs: number;
+}
+
+const talkText = (secs: number) => {
+  if (!secs) return "0s";
+  const h = Math.floor(secs / 3600), m = Math.floor((secs % 3600) / 60), s = secs % 60;
+  return h ? `${h}h ${String(m).padStart(2, "0")}m ${String(s).padStart(2, "0")}s` : m ? `${m}m ${String(s).padStart(2, "0")}s` : `${s}s`;
+};
+const mins = (secs: number) => Math.round((secs / 60) * 10) / 10;
+
+/** Calls, connected, registered, activated and clean calls as bars; talk time and clean time (minutes) as lines. */
+export function volumeOption(points: VolumePoint[]): EChartsOption {
+  const bar = (name: string, key: "calls" | "connected" | "registered" | "activated" | "clean", color: string) => ({
+    name, type: "bar", data: points.map((p) => p[key]), color, barMaxWidth: 14, itemStyle: { borderRadius: [3, 3, 0, 0] },
+  });
+  const line = (name: string, key: "talk" | "cleanSecs", color: string, symbol: string) => ({
+    name, type: "line", yAxisIndex: 1, data: points.map((p) => mins(p[key])), color, symbol, symbolSize: 7, lineStyle: { width: 2 },
+  });
   return {
     animation: false,
     textStyle: TEXT,
+    legend: { top: 0, left: 0, itemWidth: 12, itemHeight: 8, textStyle: { color: MUTED, fontSize: 11 } },
     tooltip: {
       trigger: "axis", axisPointer: { type: "shadow" }, backgroundColor: "#fff", borderWidth: 0, padding: [8, 12], textStyle: { color: INK, fontSize: 12 },
       extraCssText: "box-shadow: 0 4px 20px rgba(0,0,0,.12); border-radius: 10px;",
       formatter: (ps: unknown) => {
         const p = points[(ps as { dataIndex: number }[])[0].dataIndex];
-        return `<div style="font-weight:600;margin-bottom:4px">${p.label}</div><b>${num(p.calls)}</b> calls`;
+        const row = (k: string, v: string) => `<div style="display:flex;justify-content:space-between;gap:16px"><span>${k}</span><b>${v}</b></div>`;
+        return `<div style="font-weight:600;margin-bottom:4px">${p.label}</div>` +
+          row("Calls", num(p.calls)) + row("Connected", num(p.connected)) + row("Registered", num(p.registered)) +
+          row("Activated", num(p.activated)) + row("Talk time", talkText(p.talk)) + row("Clean calls", num(p.clean)) +
+          row("Clean time", talkText(p.cleanSecs));
       },
     },
-    grid: { left: 8, right: 8, top: 16, bottom: 8, containLabel: true },
+    grid: { left: 8, right: 8, top: 36, bottom: 8, containLabel: true },
     xAxis: { type: "category", data: points.map((p) => p.label), axisLine: { lineStyle: { color: GRID } }, axisTick: { show: false }, axisLabel: { color: MUTED, fontSize: 11, hideOverlap: true } },
-    yAxis: { type: "value", min: 0, minInterval: 1, axisLine: { show: false }, axisTick: { show: false }, axisLabel: { color: MUTED, fontSize: 11 }, splitLine: { lineStyle: { color: GRID } } },
-    series: [{ name: "Calls", type: "bar", data: points.map((p) => p.calls), color: SERIES.dialled, barMaxWidth: 24, itemStyle: { borderRadius: [4, 4, 0, 0] } }],
+    yAxis: [
+      { type: "value", name: "Calls", nameTextStyle: { color: MUTED, fontSize: 10 }, min: 0, minInterval: 1, axisLine: { show: false }, axisTick: { show: false }, axisLabel: { color: MUTED, fontSize: 11 }, splitLine: { lineStyle: { color: GRID } } },
+      { type: "value", name: "Minutes", nameTextStyle: { color: MUTED, fontSize: 10 }, min: 0, axisLine: { show: false }, axisTick: { show: false }, axisLabel: { color: MUTED, fontSize: 11 }, splitLine: { show: false } },
+    ],
+    series: [
+      bar("Calls", "calls", SERIES.dialled),
+      bar("Connected", "connected", SERIES.connected),
+      bar("Registered", "registered", "#7c5cd6"),
+      bar("Activated", "activated", "#d6457a"),
+      bar("Clean calls", "clean", SERIES.clean),
+      line("Talk time", "talk", "#0f6e8c", "circle"),
+      line("Clean time", "cleanSecs", "#b36b00", "diamond"),
+    ],
   } as EChartsOption;
 }

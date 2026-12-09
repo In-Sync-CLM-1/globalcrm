@@ -2,7 +2,7 @@ import { Link } from "react-router-dom";
 import { ArrowRight, BadgeCheck, Phone, PhoneCall, Star, UserCheck } from "lucide-react";
 import { Table, TableBody, TableCell, TableHeader, TableRow } from "@/components/ui/table";
 import { CELL, Fig, NUM, Person, ROW, TH, TableCard } from "./GamingTable";
-import { fmtTalk, sumOutcomes, useCallerTalk, useCallersWithHistory, useDayOutcomes, useHourlyCounts } from "./gamingStats";
+import { fmtTalk, sumOutcomes, useCallerTalk, useCallersWithHistory, useDayOutcomes, useVolumeBuckets } from "./gamingStats";
 import { PeriodSwitch, StatCard, VolumeCard, connectRate, usePeriod } from "./simpleDashboard";
 
 /** Ajimos calling manager and admins: one row of figures, one chart, one table. The detail is under Reports. */
@@ -11,7 +11,7 @@ export function GamingManagerDashboard({ orgId }: { orgId: string }) {
   const { data: callers = [] } = useCallersWithHistory(orgId);
   const now = useDayOutcomes(orgId, from, to);
   const before = useDayOutcomes(orgId, prevFrom, prevTo);
-  const hourly = useHourlyCounts(orgId, from, to);
+  const buckets = useVolumeBuckets(orgId, from, to);
   const talk = useCallerTalk(orgId, from, to);
   const talkOf = (ids: (id: string) => boolean) => (talk.data ?? []).filter((r) => ids(r.agent_id)).reduce(
     (a, r) => ({ talk: a.talk + r.talk_secs, clean: a.clean + r.clean_calls, cleanSecs: a.cleanSecs + r.clean_secs }),
@@ -42,7 +42,7 @@ export function GamingManagerDashboard({ orgId }: { orgId: string }) {
         <StatCard label="Activated" value={t.activated} prev={p?.activated} versus={versus} icon={BadgeCheck} />
       </div>
 
-      <VolumeCard period={period} from={from} to={to} hourly={hourly.data ?? []} days={now.data ?? []} />
+      <VolumeCard period={period} from={from} to={to} buckets={buckets.data ?? []} />
 
       <TableCard title="Callers">
         <Table>

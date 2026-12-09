@@ -4,8 +4,8 @@ import { ArrowDown, ArrowUp, type LucideIcon } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { EChart } from "@/components/charts/EChart";
 import { useUrlState } from "@/hooks/useUrlState";
-import { volumeOption } from "./gamingCharts";
-import { pct, type DayOutcomes, type HourlyRow } from "./gamingStats";
+import { volumeOption, type VolumePoint } from "./gamingCharts";
+import { pct, type VolumeBucket } from "./gamingStats";
 
 export type Period = "today" | "week" | "month";
 const day = (d: Date) => format(d, "yyyy-MM-dd");
@@ -65,30 +65,34 @@ export function StatCard({ label, value, prev, versus, icon: Icon, hint }: {
   );
 }
 
-/** Call volume: by hour for today, by day for a week or month. */
-export function VolumeCard({ period, from, to, hourly, days }: { period: Period; from: string; to: string; hourly: HourlyRow[]; days: DayOutcomes[] }) {
+/** Call volume: by hour for today, by day for a week or month, with every figure of the Callers table. */
+export function VolumeCard({ period, from, to, buckets }: { period: Period; from: string; to: string; buckets: VolumeBucket[] }) {
   const points = useMemo(() => {
+    const empty = (label: string): VolumePoint => ({ label, calls: 0, connected: 0, registered: 0, activated: 0, talk: 0, clean: 0, cleanSecs: 0 });
+    const add = (p: VolumePoint, r: VolumeBucket) => {
+      p.calls += r.total; p.connected += r.connected; p.registered += r.registered; p.activated += r.activated;
+      p.talk += r.talk_secs; p.clean += r.clean_calls; p.cleanSecs += r.clean_secs;
+    };
     if (period === "today") {
-      const by = new Map<number, number>();
-      for (const r of hourly) by.set(r.hour, (by.get(r.hour) ?? 0) + r.calls);
-      const used = [...by.entries()].filter(([, n]) => n > 0).map(([h]) => h);
+      const used = buckets.filter((r) => r.total > 0 || r.talk_secs > 0).map((r) => r.hour);
       const lo = Math.min(9, ...used), hi = Math.max(19, ...used);
-      return Array.from({ length: hi - lo + 1 }, (_, i) => ({ label: `${String(lo + i).padStart(2, "0")}:00`, calls: by.get(lo + i) ?? 0 }));
+      const pts = Array.from({ length: hi - lo + 1 }, (_, i) => empty(`${String(lo + i).padStart(2, "0")}:00`));
+      for (const r of buckets) if (r.hour >= lo && r.hour <= hi) add(pts[r.hour - lo], r);
+      return pts;
     }
-    const by = new Map<string, number>();
-    for (const r of days) by.set(r.day, (by.get(r.day) ?? 0) + r.total);
     const n = differenceInCalendarDays(parseISO(to), parseISO(from)) + 1;
-    return Array.from({ length: n }, (_, i) => {
-      const d = addDays(parseISO(from), i);
-      return { label: format(d, "d MMM"), calls: by.get(day(d)) ?? 0 };
-    });
-  }, [period, from, to, hourly, days]);
+    const keys = Array.from({ length: n }, (_, i) => addDays(parseISO(from), i));
+    const pts = keys.map((d) => empty(format(d, "d MMM")));
+    const at = new Map(keys.map((d, i) => [day(d), i]));
+    for (const r of buckets) { const i = at.get(r.day); if (i !== undefined) add(pts[i], r); }
+    return pts;
+  }, [period, from, to, buckets]);
   const option = useMemo(() => volumeOption(points), [points]);
   return (
     <Card className="rounded-xl p-4 shadow-sm">
       <h2 className="text-sm font-semibold text-foreground">Call volume</h2>
-      <p className="text-xs text-muted-foreground">Outcomes saved, {period === "today" ? "by hour today" : `by day this ${period}`}</p>
-      <div className="mt-2 h-64"><EChart option={option} /></div>
+      <p className="text-xs text-muted-foreground">{period === "today" ? "By hour today" : `By day this ${period}`}. Talk time and clean time in minutes (right scale); a clean call talks for more than 40 seconds.</p>
+      <div className="mt-2 h-80"><EChart option={option} /></div>
     </Card>
   );
 }

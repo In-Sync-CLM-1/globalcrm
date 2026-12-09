@@ -263,3 +263,24 @@ export function fmtTalk(secs: number): string {
   const h = Math.floor(secs / 3600), m = Math.floor((secs % 3600) / 60), s = secs % 60;
   return h ? `${h}h ${String(m).padStart(2, "0")}m ${String(s).padStart(2, "0")}s` : m ? `${m}m ${String(s).padStart(2, "0")}s` : `${s}s`;
 }
+
+export interface VolumeBucket {
+  day: string; hour: number; total: number; connected: number; registered: number; activated: number;
+  talk_secs: number; clean_calls: number; clean_secs: number;
+}
+
+/** Every Callers-table figure by day and hour, for the Call volume chart. */
+export function useVolumeBuckets(orgId: string, from: string, to: string, agentId?: string | null) {
+  return useQuery({
+    queryKey: ["gaming-volume-buckets", orgId, from, to, agentId ?? "all"],
+    queryFn: async (): Promise<VolumeBucket[]> => {
+      const { data, error } = await supabase.rpc("gaming_volume_buckets" as never, { _org: orgId, _from: from, _to: to, _agent: agentId ?? null } as never);
+      if (error) throw error;
+      return ((data ?? []) as VolumeBucket[]).map((r) => ({
+        day: r.day, hour: Number(r.hour), total: Number(r.total), connected: Number(r.connected), registered: Number(r.registered),
+        activated: Number(r.activated), talk_secs: Number(r.talk_secs), clean_calls: Number(r.clean_calls), clean_secs: Number(r.clean_secs),
+      }));
+    },
+    enabled: !!orgId && !!from && !!to,
+  });
+}
