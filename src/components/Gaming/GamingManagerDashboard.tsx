@@ -1,3 +1,4 @@
+import { useViewerScope } from "@/hooks/useViewerScope";
 import { useEffect, useState } from "react";
 import { Input } from "@/components/ui/input";
 import { BadgeCheck, Phone, PhoneCall, Star, UserCheck } from "lucide-react";
@@ -9,7 +10,10 @@ import { PeriodSwitch, StatCard, VolumeCard, connectRate, usePeriod } from "./si
 /** Ajimos calling manager and admins: one row of figures, one chart, one table. The detail is under Reports. */
 export function GamingManagerDashboard({ orgId }: { orgId: string }) {
   const { period, setPeriod, from, to, prevFrom, prevTo, versus } = usePeriod();
-  const { data: callers = [] } = useCallersWithHistory(orgId);
+  const { data: allCallers = [] } = useCallersWithHistory(orgId);
+  // A Dashboard viewer sees only the callers an admin chose for them.
+  const scope = useViewerScope();
+  const callers = scope ? allCallers.filter((c) => scope.has(c.id)) : allCallers;
   const now = useDayOutcomes(orgId, from, to);
   const before = useDayOutcomes(orgId, prevFrom, prevTo);
   const buckets = useVolumeBuckets(orgId, from, to);

@@ -19,6 +19,7 @@ import { useGamingAccess } from "@/hooks/useGamingAccess";
 import { useNotification } from "@/hooks/useNotification";
 import { useUrlState } from "@/hooks/useUrlState";
 import { useUserRole } from "@/hooks/useUserRole";
+import { useViewerScope } from "@/hooks/useViewerScope";
 import { exportToCSV, type ExportColumn } from "@/utils/exportUtils";
 import { CallerDayReport, type DayAttendance } from "./CallerDayReport";
 import { DialixaCallReport } from "./DialixaCallReport";
@@ -255,11 +256,12 @@ function StagesReport({ c }: { c: Ctx }) {
 /** Ajimos Reports: cards that each open one report. Callers see only their own figures. */
 /** The reports this person may open: managers and callers see different ones. */
 function useShownReports() {
-  const { isAdmin, isSuperAdmin, isSalesManager, loading } = useUserRole();
+  const { isAdmin, isSuperAdmin, isSalesManager, isViewer, loading } = useUserRole();
   const { data: dialixa } = useDialixaStatus();
-  const manager = isAdmin || isSuperAdmin || isSalesManager;
+  const manager = isAdmin || isSuperAdmin || isSalesManager || isViewer;
+  // A Dashboard viewer gets the team reports, but not the Dialuno report (it is organisation-wide).
   const shown = REPORTS.filter((r) => (!r.who || (r.who === "manager") === manager)
-    && (r.key !== "dialixa" || !!dialixa?.reports));
+    && (r.key !== "dialixa" || (!!dialixa?.reports && !isViewer)));
   return { shown, manager, loading };
 }
 
@@ -287,7 +289,9 @@ export default function GamingReports({ orgId }: { orgId: string }) {
   const gaming = useGamingAccess();
   const [userId, setUserId] = useState<string | null>(null);
   useEffect(() => { supabase.auth.getUser().then(({ data }) => setUserId(data.user?.id ?? null)); }, []);
-  const { data: callers = [] } = useCallersWithHistory(orgId);
+  const { data: allCallers = [] } = useCallersWithHistory(orgId);
+  const scope = useViewerScope();
+  const callers = scope ? allCallers.filter((x) => scope.has(x.id)) : allCallers;
 
   const [open, setOpen] = useUrlState("report", "", { push: true });
   const today = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
