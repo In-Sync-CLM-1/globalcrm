@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { PhoneForwarded } from "lucide-react";
+import { PhoneForwarded, PhoneOff } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useNotification } from "@/hooks/useNotification";
 import { Button } from "@/components/ui/button";
@@ -16,6 +16,8 @@ interface Row {
   list: { id: string; status: "running" | "stopped" | "finished"; note: string; created_at: string; total: number; called: number; skipped: number } | null;
 }
 interface Props {
+  /** The caller in the Assigned to filter, if any. */
+  callerId?: string;
   /** The Pipeline filter in words. */
   filterText: string;
   filterKey: unknown;
@@ -24,22 +26,10 @@ interface Props {
   ids: (callerId: string) => Promise<string[]>;
 }
 
-/** Managers: turns the Pipeline filter into a caller's autocall list, and shows how each list is going. */
-export function AutocallButton(p: Props) {
-  const [open, setOpen] = useState(false);
-  return (
-    <>
-      <Button variant="outline" onClick={() => setOpen(true)}><PhoneForwarded className="mr-2 h-4 w-4" />Autocall</Button>
-      {open && <AutocallDialog {...p} onClose={() => setOpen(false)} />}
-    </>
-  );
-}
-
-function AutocallDialog({ filterText, filterKey, count, ids, onClose }: Props & { onClose: () => void }) {
+function useAutocallBoard({ filterText, ids }: Pick<Props, "filterText" | "ids">) {
   const notify = useNotification();
   const client = useQueryClient();
   const [busy, setBusy] = useState<string | null>(null);
-  const [replace, setReplace] = useState<Row | null>(null);
   const board = useQuery({
     queryKey: ["ajimos-autocall-board"],
     queryFn: async () => {
@@ -48,13 +38,6 @@ function AutocallDialog({ filterText, filterKey, count, ids, onClose }: Props & 
       return (data ?? []) as unknown as Row[];
     },
     refetchInterval: 10_000,
-  });
-  const rows = board.data ?? [];
-  const matches = useQuery({
-    queryKey: ["ajimos-autocall-matches", filterKey, rows.map((r) => r.user_id).join(",")],
-    queryFn: async () => Object.fromEntries(await Promise.all(rows.map(async (r) => [r.user_id, await count(r.user_id)] as const))) as Record<string, number>,
-    enabled: rows.length > 0,
-    staleTime: 0,
   });
 
   const act = async (id: string, work: () => Promise<void>) => {
@@ -74,6 +57,61 @@ function AutocallDialog({ filterText, filterKey, count, ids, onClose }: Props & 
     const { error } = await supabase.rpc("ajimos_autocall_stop" as never, { _list: r.list!.id } as never);
     if (error) throw error;
     notify.success(`Autocall stopped for ${r.name}`, "A call already open carries on.");
+  });
+
+  return { board, rows: board.data ?? [], busy, start, stop };
+}
+
+/**
+ * Managers: starts autocall for the caller chosen in the Pipeline's Assigned to filter, with the contacts that filter shows.
+ * With no caller in the filter it opens the list of callers.
+ */
+export function AutocallButton(p: Props) {
+  const [open, setOpen] = useState(false);
+  const { rows, busy, start, stop } = useAutocallBoard(p);
+  const row = rows.find((r) => r.user_id === p.callerId);
+  const matches = useQuery({
+    queryKey: ["ajimos-autocall-matches", p.filterKey, row?.user_id],
+    queryFn: () => p.count(row!.user_id),
+    enabled: !!row,
+    staleTime: 0,
+  });
+  if (!row) {
+    return (
+      <>
+        <Button variant="outline" onClick={() => setOpen(true)}><PhoneForwarded className="mr-2 h-4 w-4" />Autocall</Button>
+        {open && <AutocallDialog {...p} onClose={() => setOpen(false)} />}
+      </>
+    );
+  }
+  const running = row.list?.status === "running" ? row.list : null;
+  const first = row.name.split(" ")[0];
+  return (
+    <>
+      {running && (
+        <Button variant="outline" disabled={!!busy} onClick={() => stop(row)} title={`${row.name}: ${running.note}`}>
+          <PhoneOff className="mr-2 h-4 w-4" />Stop autocall · {running.called} of {running.total} called
+        </Button>
+      )}
+      {/* A running list from this same filter needs no second start. */}
+      {running?.note !== p.filterText && (
+        <Button variant="outline" disabled={!!busy || !matches.data} onClick={() => start(row)}>
+          <PhoneForwarded className="mr-2 h-4 w-4" />
+          {busy ? "Please wait…" : `Start autocall for ${first}${matches.data === undefined ? "" : ` (${matches.data})`}`}
+        </Button>
+      )}
+    </>
+  );
+}
+
+function AutocallDialog({ filterText, filterKey, count, ids, onClose }: Props & { onClose: () => void }) {
+  const [replace, setReplace] = useState<Row | null>(null);
+  const { board, rows, busy, start, stop } = useAutocallBoard({ filterText, ids });
+  const matches = useQuery({
+    queryKey: ["ajimos-autocall-matches", filterKey, rows.map((r) => r.user_id).join(",")],
+    queryFn: async () => Object.fromEntries(await Promise.all(rows.map(async (r) => [r.user_id, await count(r.user_id)] as const))) as Record<string, number>,
+    enabled: rows.length > 0,
+    staleTime: 0,
   });
 
   return (
