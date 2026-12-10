@@ -96,22 +96,6 @@ export class Softphone {
     return session?.remoteIdentity?.uri?.user ?? "";
   }
 
-  /** What is arriving on the line from Dialuno: audio packets so far and the loudness of the latest sound (0-1). */
-  async incomingAudio(): Promise<{ packets: number; level: number } | null> {
-    const pc = (this.user as unknown as { session?: { sessionDescriptionHandler?: { peerConnection?: RTCPeerConnection } } })
-      ?.session?.sessionDescriptionHandler?.peerConnection;
-    if (!pc) return null;
-    try {
-      const stats = await pc.getStats();
-      let out: { packets: number; level: number } | null = null;
-      stats.forEach((r) => {
-        const x = r as { type?: string; kind?: string; mediaType?: string; packetsReceived?: number; audioLevel?: number };
-        if (x.type === "inbound-rtp" && (x.kind ?? x.mediaType) === "audio") out = { packets: x.packetsReceived ?? 0, level: x.audioLevel ?? 0 };
-      });
-      return out;
-    } catch { return null; }
-  }
-
   answer() { return this.user?.answer(); }
   decline() { return this.user?.decline(); }
   hangup() { return this.user?.hangup(); }
