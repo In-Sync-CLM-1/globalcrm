@@ -7,7 +7,8 @@ import { supabase } from "@/integrations/supabase/client";
 import { Card } from "@/components/ui/card";
 import { LoadingState } from "@/components/common/LoadingState";
 import { useFeatureAccess } from "@/hooks/useFeatureAccess";
-import { DAILY_TARGETS, fmtClock, fmtHM, sumOutcomes, useCallers, useDayOutcomes, useVolumeBuckets } from "./gamingStats";
+import { DAILY_TARGETS, sumOutcomes, useCallers, useDayOutcomes, useVolumeBuckets } from "./gamingStats";
+import { fmtTime, fmtWorked, useCounted, useMyAttendance } from "./attendance/ajimosAttendance";
 import { PeriodSwitch, StatCard, VolumeCard, connectRate, usePeriod } from "./simpleDashboard";
 
 /** Ajimos caller: their own figures, the day's target, callbacks and one chart. */
@@ -27,14 +28,9 @@ export function GamingCallerDashboard({ orgId }: { orgId: string }) {
   const t = sumOutcomes(mine);
   const p = before.data ? sumOutcomes(before.data.filter((r) => r.agent_id === userId)) : undefined;
 
-  const attendance = useQuery({
-    queryKey: ["gaming-my-attendance", userId, to],
-    queryFn: async () => {
-      const { data } = await supabase.from("attendance_records").select("sign_in_time, sign_out_time, total_hours").eq("user_id", userId!).eq("date", to).maybeSingle();
-      return data;
-    },
-    enabled: !!userId && showAttendance,
-  });
+  const attendance = useMyAttendance(showAttendance);
+  const day = attendance.data?.day ?? null;
+  const counted = useCounted(day, attendance.dataUpdatedAt);
 
   const callbacks = useQuery({
     queryKey: ["gaming-my-callbacks", userId],
@@ -73,10 +69,10 @@ export function GamingCallerDashboard({ orgId }: { orgId: string }) {
           <Card className="rounded-xl p-4 shadow-sm">
             <h2 className="text-sm font-semibold text-foreground">Your hours today</h2>
             <div className="mt-3 flex flex-wrap gap-x-8 gap-y-2">
-              <div><p className="text-xs text-muted-foreground">Start</p><p className="font-medium tabular-nums">{fmtClock(attendance.data?.sign_in_time ?? null)}</p></div>
-              <div><p className="text-xs text-muted-foreground">End</p><p className="font-medium tabular-nums">{fmtClock(attendance.data?.sign_out_time ?? null)}</p></div>
-              <div><p className="text-xs text-muted-foreground">Hours</p><p className="font-medium tabular-nums">{attendance.data?.total_hours ? fmtHM(attendance.data.total_hours * 3600) : "—"}</p></div>
-              <Link to="/attendance" className="ml-auto self-end text-sm text-primary underline">My attendance</Link>
+              <div><p className="text-xs text-muted-foreground">Start</p><p className="font-medium tabular-nums">{fmtTime(day?.sign_in_time)}</p></div>
+              <div><p className="text-xs text-muted-foreground">End</p><p className="font-medium tabular-nums">{fmtTime(day?.sign_out_time)}</p></div>
+              <div><p className="text-xs text-muted-foreground">Hours</p><p className="font-medium tabular-nums">{day?.has_hours ? `${fmtWorked(counted)} of 8h` : "—"}</p></div>
+              <div><p className="text-xs text-muted-foreground">Break</p><p className="font-medium tabular-nums">{day?.has_hours ? fmtWorked(day.break_secs) : "—"}</p></div>
             </div>
           </Card>
         )}

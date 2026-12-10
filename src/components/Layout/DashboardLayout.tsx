@@ -71,6 +71,7 @@ import { IEDUP_ORG_ID } from "@/hooks/useIsIedup";
 import { FERVENT_ORG_ID } from "@/hooks/useIsFervent";
 import { GAMING_ORG_ID } from "@/components/Gaming/gamingStats";
 import { ReportsMenu } from "@/components/Gaming/ReportsMenu";
+import { AttendanceBox } from "@/components/Gaming/attendance/AttendanceBox";
 
 interface DashboardLayoutProps {
   children: ReactNode;
@@ -246,6 +247,7 @@ function DashboardLayout({ children }: DashboardLayoutProps) {
                 <h1 className="text-xl font-semibold text-sidebar-primary">In-Sync</h1>
               )}
               <p className="text-base font-semibold text-sidebar-foreground truncate max-w-full">{userName}</p>
+              {isGaming && !isPlatformAdmin && !isViewer && <AttendanceBox />}
             </div>
 
             {/* Navigation - Compact */}
@@ -554,14 +556,14 @@ function DashboardLayout({ children }: DashboardLayoutProps) {
               )}
 
               {/* HR Section */}
-              {(canAccessFeature("attendance") || canAccessFeature("leave_management")) && (
+              {((canAccessFeature("attendance") && !isGaming) || canAccessFeature("leave_management")) && (
                 <div className="pt-3 pb-1 px-2">
                   <p className="text-[10px] font-semibold uppercase tracking-wider text-sidebar-primary">
                     HR
                   </p>
                 </div>
               )}
-              {canAccessFeature("attendance") && (
+              {canAccessFeature("attendance") && !isGaming && (
                 <MenuLink
                   to="/attendance"
                   className="flex items-center gap-2 px-2 py-1.5 rounded-md text-sm text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-primary transition-colors"
@@ -648,7 +650,7 @@ function DashboardLayout({ children }: DashboardLayoutProps) {
                       <span>Designations</span>
                     </MenuLink>
                   )}
-                  {canAccessFeature("hr_approvals") && (isAdmin || !isGaming) && (
+                  {canAccessFeature("hr_approvals") && !isGaming && (
                     <MenuLink
                       to="/hr-approvals"
                       className="flex items-center gap-2 px-2 py-1.5 rounded-md text-sm text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-primary transition-colors"

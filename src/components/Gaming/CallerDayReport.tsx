@@ -7,10 +7,10 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Table, TableBody, TableCell, TableHeader, TableRow } from "@/components/ui/table";
 import { useUrlState } from "@/hooks/useUrlState";
 import { exportToCSV, type ExportColumn } from "@/utils/exportUtils";
+import { fmtWorked, resultText, type AttendanceDay } from "./attendance/ajimosAttendance";
 import { CELL, Fig, NUM, Person, ROW, TH, TableCard } from "./GamingTable";
-import { fmtClock, fmtHM, type Caller, type DayOutcomes, type DayStat } from "./gamingStats";
+import { fmtClock, type Caller, type DayOutcomes, type DayStat } from "./gamingStats";
 
-export interface DayAttendance { user_id: string; date: string; sign_in_time: string | null; sign_out_time: string | null; total_hours: number | null }
 
 const MEASURES = [
   { key: "total", label: "Total" },
@@ -23,15 +23,19 @@ const MEASURES = [
   { key: "not_interested", label: "Not interested" },
 ] as const;
 type Figures = Record<(typeof MEASURES)[number]["key"], number>;
-interface Line { day: string; figures: Figures; att?: DayAttendance }
+interface Line { day: string; figures: Figures; att?: AttendanceDay }
 
 const sumLines = (lines: Line[]): Figures =>
   Object.fromEntries(MEASURES.map((m) => [m.key, lines.reduce((t, l) => t + l.figures[m.key], 0)])) as Figures;
-const attSecs = (lines: Line[]) => lines.reduce((t, l) => t + (l.att?.total_hours ?? 0) * 3600, 0);
+const attSecs = (lines: Line[]) => lines.reduce((t, l) => t + workedSecs(l.att), 0);
+const breakSecs = (lines: Line[]) => lines.reduce((t, l) => t + (l.att?.break_secs ?? 0), 0);
+const presentDays = (lines: Line[]) => lines.filter((l) => l.att?.result === "present").length;
+/** A day without a sign-off has no total. */
+const workedSecs = (a?: AttendanceDay) => (a && !a.no_sign_off ? a.counted_secs : 0);
 
 /** Each caller's days in the chosen dates: attendance, then calls by the outcome the caller saved. */
 export function CallerDayReport({ callers, outcomes, stats, attendance, showAttendance, ready, canExport = true, from, to, onFrom, onTo }: {
-  callers: Caller[]; outcomes: DayOutcomes[]; stats: DayStat[]; attendance: DayAttendance[]; showAttendance: boolean;
+  callers: Caller[]; outcomes: DayOutcomes[]; stats: DayStat[]; attendance: AttendanceDay[]; showAttendance: boolean;
   /** False until every figure for these dates has loaded, so a half-loaded report cannot be exported. */
   ready: boolean;
   canExport?: boolean;
@@ -61,24 +65,24 @@ export function CallerDayReport({ callers, outcomes, stats, attendance, showAtte
   const all = groups.flatMap((g) => g.lines);
   const team = sumLines(all);
 
-  const hours = (secs: number) => (secs > 0 ? fmtHM(secs) : <Fig v={0} />);
+  const hours = (secs: number) => (secs > 0 ? <span className="whitespace-nowrap">{fmtWorked(secs)}</span> : <Fig v={0} />);
   const figureCells = (f: Figures, bold?: boolean) => MEASURES.map((m) => <TableCell key={m.key} className={NUM}><Fig v={f[m.key]} bold={bold} /></TableCell>);
 
   /** The report as it stands on screen: caller totals, their dates, then the grand total. */
   const exportReport = () => {
-    const att = (a?: DayAttendance) => ({ start: a?.sign_in_time ? fmtClock(a.sign_in_time) : "", end: a?.sign_out_time ? fmtClock(a.sign_out_time) : "" });
-    const hrs = (secs: number) => (secs > 0 ? fmtHM(secs) : "");
+    const att = (a?: AttendanceDay) => ({ start: a?.sign_in_time ? fmtClock(a.sign_in_time) : "", end: a?.sign_out_time ? fmtClock(a.sign_out_time) : "", break: hrs(a?.break_secs ?? 0), attendance: a ? resultText(a) : "" });
+    const hrs = (secs: number) => (secs > 0 ? fmtWorked(secs) : "");
     const rows = [
       ...groups.flatMap(({ caller, lines, totals }) => [
-        { caller: caller.name, date: "Total", hours: hrs(attSecs(lines)), ...totals },
-        ...lines.map((l) => ({ caller: caller.name, date: l.day, ...att(l.att), hours: hrs((l.att?.total_hours ?? 0) * 3600), ...l.figures })),
+        { caller: caller.name, date: "Total", hours: hrs(attSecs(lines)), break: hrs(breakSecs(lines)), attendance: `${presentDays(lines)} present`, ...totals },
+        ...lines.map((l) => ({ caller: caller.name, date: l.day, ...att(l.att), hours: hrs(workedSecs(l.att)), ...l.figures })),
       ]),
-      { caller: "Grand total", date: "", hours: hrs(attSecs(all)), ...team },
+      { caller: "Grand total", date: "", hours: hrs(attSecs(all)), break: hrs(breakSecs(all)), attendance: `${presentDays(all)} present`, ...team },
     ];
     const columns: ExportColumn[] = [
       { key: "caller", label: "Caller" },
       { key: "date", label: "Date" },
-      ...(showAttendance ? [{ key: "start", label: "Start" }, { key: "end", label: "End" }, { key: "hours", label: "Hours" }] : []),
+      ...(showAttendance ? [{ key: "start", label: "Start" }, { key: "end", label: "End" }, { key: "hours", label: "Hours" }, { key: "break", label: "Break" }, { key: "attendance", label: "Attendance" }] : []),
       ...MEASURES,
     ];
     exportToCSV(rows, columns, `day-wise-calling-report-${from}-to-${to}`);
@@ -87,7 +91,7 @@ export function CallerDayReport({ callers, outcomes, stats, attendance, showAtte
   return (
     <TableCard
       title="Day-wise calling report"
-      subtitle={`Counted from the outcomes callers saved. Connected = every outcome except Unreachable and Invalid Number. Registered = Registration Completed or ID Created. Activated = Deposit Completed.${showAttendance ? " Start, end and hours come from Attendance." : ""}`}
+      subtitle={`Counted from the outcomes callers saved. Connected = every outcome except Unreachable and Invalid Number. Registered = Registration Completed or ID Created. Activated = Deposit Completed.${showAttendance ? " Hours leave out breaks and stop at 8 a day; 8 hours make a day Present." : ""}`}
       action={
         <div className="flex flex-wrap items-center gap-2">
           <Select value={callerParam} onValueChange={setCallerParam}>
@@ -113,7 +117,7 @@ export function CallerDayReport({ callers, outcomes, stats, attendance, showAtte
         <TableHeader>
           <TableRow className="hover:bg-transparent">
             <TH>Caller / date</TH>
-            {showAttendance && <><TH>Start</TH><TH>End</TH><TH right>Hours</TH></>}
+            {showAttendance && <><TH>Start</TH><TH>End</TH><TH right>Hours</TH><TH right>Break</TH><TH>Attendance</TH></>}
             {MEASURES.map((m) => <TH key={m.key} right>{m.label}</TH>)}
           </TableRow>
         </TableHeader>
@@ -122,7 +126,7 @@ export function CallerDayReport({ callers, outcomes, stats, attendance, showAtte
             <Fragment key={caller.id}>
               <TableRow className="bg-muted/40 font-semibold hover:bg-muted/60">
                 <TableCell className={CELL}><Person name={caller.name} sub={lines.length ? undefined : "No calls in these dates"} /></TableCell>
-                {showAttendance && <><TableCell /><TableCell /><TableCell className={NUM}>{hours(attSecs(lines))}</TableCell></>}
+                {showAttendance && <><TableCell /><TableCell /><TableCell className={NUM}>{hours(attSecs(lines))}</TableCell><TableCell className={NUM}>{hours(breakSecs(lines))}</TableCell><TableCell className={`${CELL} whitespace-nowrap`}>{presentDays(lines)} present</TableCell></>}
                 {figureCells(totals, true)}
               </TableRow>
               {lines.map((l) => (
@@ -131,7 +135,9 @@ export function CallerDayReport({ callers, outcomes, stats, attendance, showAtte
                   {showAttendance && <>
                     <TableCell className={`${CELL} tabular-nums`}>{fmtClock(l.att?.sign_in_time ?? null)}</TableCell>
                     <TableCell className={`${CELL} tabular-nums`}>{fmtClock(l.att?.sign_out_time ?? null)}</TableCell>
-                    <TableCell className={NUM}>{hours((l.att?.total_hours ?? 0) * 3600)}</TableCell>
+                    <TableCell className={NUM}>{hours(workedSecs(l.att))}</TableCell>
+                    <TableCell className={NUM}>{hours(l.att?.break_secs ?? 0)}</TableCell>
+                    <TableCell className={`${CELL} whitespace-nowrap`}>{l.att ? resultText(l.att) : "—"}</TableCell>
                   </>}
                   {figureCells(l.figures)}
                 </TableRow>
@@ -140,7 +146,7 @@ export function CallerDayReport({ callers, outcomes, stats, attendance, showAtte
           ))}
           <TableRow className="border-t-2 bg-muted/50 font-semibold hover:bg-muted/50">
             <TableCell className={CELL}>Grand total</TableCell>
-            {showAttendance && <><TableCell /><TableCell /><TableCell className={NUM}>{hours(attSecs(all))}</TableCell></>}
+            {showAttendance && <><TableCell /><TableCell /><TableCell className={NUM}>{hours(attSecs(all))}</TableCell><TableCell className={NUM}>{hours(breakSecs(all))}</TableCell><TableCell className={`${CELL} whitespace-nowrap`}>{presentDays(all)} present</TableCell></>}
             {figureCells(team, true)}
           </TableRow>
         </TableBody>

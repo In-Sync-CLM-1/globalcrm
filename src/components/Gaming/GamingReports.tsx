@@ -17,7 +17,8 @@ import { useNotification } from "@/hooks/useNotification";
 import { useUrlState } from "@/hooks/useUrlState";
 import { useViewerScope } from "@/hooks/useViewerScope";
 import { exportToCSV, type ExportColumn } from "@/utils/exportUtils";
-import { CallerDayReport, type DayAttendance } from "./CallerDayReport";
+import { useAttendanceDays } from "./attendance/ajimosAttendance";
+import { CallerDayReport } from "./CallerDayReport";
 import type { EChartsOption } from "echarts";
 import { EChart } from "@/components/charts/EChart";
 import { DialixaCallReport } from "./DialixaCallReport";
@@ -447,26 +448,17 @@ function UploadReport({ c }: { c: Ctx }) {
 
 /* ------------------------------------------------------------------ caller reports */
 
-function useAttendance(c: Ctx, enabled: boolean) {
-  return useQuery({
-    queryKey: ["gaming-attendance", c.orgId, c.from, c.to, c.agent],
-    queryFn: async (): Promise<DayAttendance[]> => {
-      let q = supabase.from("attendance_records").select("user_id, date, sign_in_time, sign_out_time, total_hours").eq("org_id", c.orgId).gte("date", c.from).lte("date", c.to);
-      if (c.agent) q = q.eq("user_id", c.agent);
-      const { data } = await q;
-      return (data ?? []) as DayAttendance[];
-    },
-    enabled,
-  });
-}
-
 function DayWiseReport({ c, onFrom, onTo }: { c: Ctx; onFrom: (v: string) => void; onTo: (v: string) => void }) {
   const { canAccessFeature } = useFeatureAccess();
   const showAttendance = canAccessFeature("attendance");
   const outcomes = useDayOutcomes(c.orgId, c.from, c.to);
   const stats = useDayStats(c.orgId, c.from, c.to, c.agent);
-  const att = useAttendance(c, true);
+  const att = useAttendanceDays(c.from, c.to, c.agent);
   const callers = c.callers.filter((x) => (!c.agent || x.id === c.agent) && (x.active || (outcomes.data ?? []).some((o) => o.agent_id === x.id)));
+  // People who sign in but are not callers (the calling manager) are listed too.
+  for (const d of showAttendance ? att.data ?? [] : []) {
+    if (!c.callers.some((x) => x.id === d.user_id) && !callers.some((x) => x.id === d.user_id)) callers.push({ id: d.user_id, name: d.name, active: true });
+  }
   return (
     <CallerDayReport callers={callers} outcomes={outcomes.data ?? []} stats={stats.data ?? []} attendance={att.data ?? []} showAttendance={showAttendance}
       ready={outcomes.isSuccess && stats.isSuccess && att.isSuccess} canExport={c.manager} from={c.from} to={c.to} onFrom={onFrom} onTo={onTo} />
