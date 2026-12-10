@@ -102,6 +102,10 @@ function ActiveDialixa({ api, softphone, extension }: {
   /** Close the current call; in a bulk call, go on to the next contact. Set below, once close() exists. */
   const closeOrNext = useRef<() => void>(() => undefined);
   const ringNo = useRef(0);
+  /** Each click to call is numbered, so Dialuno's reply to a closed click is never taken for a newer one. */
+  const placeNo = useRef(0);
+  /** The click whose caller hung up before Dialuno had replied with the call's reference. */
+  const endWhenKnown = useRef(0);
 
   const setCall = useCallback((c: DialixaCallState | null) => { callRef.current = c; setCallState(c); }, []);
   const changeLine = useCallback((l: PanelLine) => { lineRef.current = l; setLine(l); }, []);
@@ -112,6 +116,13 @@ function ActiveDialixa({ api, softphone, extension }: {
   const report = (callId: string | null, event: "answered" | "ended") => {
     if (callId) supabase.rpc("dialixa_report_line" as never, { _call_id: callId, _event: event } as never).then(() => undefined);
   };
+
+  /** Dialuno ends the call too, so it does not carry on after the CRM has closed it. */
+  const endAtDialuno = useCallback((c: DialixaCallState | null) => {
+    if (c?.direction !== "outbound") return;
+    if (!c.callId) { endWhenKnown.current = placeNo.current; return; }
+    supabase.functions.invoke("dialuno-hangup", { body: { callId: c.callId } }).catch(() => undefined);
+  }, []);
 
   // One softphone line per caller: the first CRM tab holds it, the next one takes over when that closes.
   useEffect(() => {
@@ -225,11 +236,12 @@ function ActiveDialixa({ api, softphone, extension }: {
       if (!c || c.contact?.id !== waitingFor || (c.phase !== "starting" && c.phase !== "ringing")) return;
       autoAnswerUntil.current = 0;
       declineUntil.current = Date.now() + LATE_RING_MS;
+      endAtDialuno(c);
       notify.error("Call closed", "It did not connect within 10 seconds.");
       closeOrNext.current();
     }, CONNECT_WAIT_MS);
     return () => window.clearTimeout(t);
-  }, [waitingFor, notify]);
+  }, [waitingFor, notify, endAtDialuno]);
 
   // Disconnected: once nothing more arrives on the line (or only silence for a long time), the call is hung up.
   const talkingSince = call?.phase === "talking" ? call.since : undefined;
@@ -246,13 +258,15 @@ function ActiveDialixa({ api, softphone, extension }: {
       // The no-audio rule starts only once sound has flowed, so a contact's phone still ringing is never cut.
       if ((a.packets > 0 && now - lastPacketAt >= NO_AUDIO_MS) || now - lastSoundAt >= SILENCE_MS) {
         window.clearInterval(t);
+        endAtDialuno(callRef.current);
         try { await phone.current?.hangup(); } catch { patch({ phase: callRef.current?.callId ? "outcome" : "failed" }); }
       }
     }, 1000);
     return () => window.clearInterval(t);
-  }, [talkingSince, patch]);
+  }, [talkingSince, patch, endAtDialuno]);
 
   const place = useCallback(async (target: PhoneCallTarget) => {
+    const mine = ++placeNo.current;
     setCall({ phase: "starting", callId: null, contact: target, direction: "outbound" });
     const own = lineRef.current !== "off" && lineRef.current !== "other-tab";
     if (own) {
@@ -273,7 +287,12 @@ function ActiveDialixa({ api, softphone, extension }: {
     }
     const { data, error } = await supabase.functions.invoke("dialuno-call", { body: { contactId: target.id } });
     const c = callRef.current;
-    if (!c || c.contact?.id !== target.id || c.direction !== "outbound") return;
+    const gone = mine !== placeNo.current || !c || c.contact?.id !== target.id || c.direction !== "outbound" || c.phase === "next";
+    // Closed or hung up before Dialuno replied: the call is ended now that its reference is known.
+    if (data?.ok && (gone || endWhenKnown.current === mine)) {
+      endAtDialuno({ phase: "starting", callId: data.callId, contact: target, direction: "outbound" });
+    }
+    if (gone) return;
     if (error || !data?.ok) {
       autoAnswerUntil.current = 0;
       patch({ phase: "failed", error: data?.error || "The call could not be started. Try again." });
@@ -284,7 +303,7 @@ function ActiveDialixa({ api, softphone, extension }: {
     if (after?.phase === "talking") report(data.callId, "answered");
     // Answered elsewhere (Dialuno's own softphone or another tab): its end is not known here, so offer the outcome.
     else if (after?.phase === "starting") patch({ phase: own ? "ringing" : "outcome" });
-  }, [patch, setCall]);
+  }, [endAtDialuno, patch, setCall]);
 
   const start = useCallback((target: PhoneCallTarget, h?: StartHandlers) => {
     const c = callRef.current;
@@ -318,11 +337,12 @@ function ActiveDialixa({ api, softphone, extension }: {
     const c = callRef.current;
     if (!c) return;
     if (c.phase === "incoming") { try { await phone.current?.decline(); } catch { /* caller gave up */ } setCall(null); return; }
+    endAtDialuno(c);
     if (c.phase === "talking") { try { await phone.current?.hangup(); } catch { patch({ phase: c.callId ? "outcome" : "failed" }); } return; }
     // Not answered yet: stop answering for the caller, so the contact is not dialled.
     autoAnswerUntil.current = 0;
     close();
-  }, [close, patch, setCall]);
+  }, [close, endAtDialuno, patch, setCall]);
 
   const answer = useCallback(async () => {
     try { await phone.current?.answer(); } catch { notify.error("Call not answered", "Allow the microphone for this site."); }
