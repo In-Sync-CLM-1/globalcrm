@@ -1,4 +1,5 @@
-import { createContext, useContext, useEffect, useState, useCallback, ReactNode } from "react";
+import { createContext, useContext, useEffect, useState, useCallback, useRef, ReactNode } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { Session, User } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
 
@@ -24,6 +25,14 @@ export function AuthProvider({ children }: AuthProviderProps) {
   const [session, setSession] = useState<Session | null>(null);
   const [user, setUser] = useState<User | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const queryClient = useQueryClient();
+  const person = useRef<string | null>(null);
+
+  /** Nothing the last person loaded (role, contacts, figures) may be shown to the next one on the same browser. */
+  const forgetLastPerson = useCallback((id: string | null) => {
+    if (person.current && person.current !== id) queryClient.clear();
+    person.current = id;
+  }, [queryClient]);
 
   useEffect(() => {
     let mounted = true;
@@ -31,6 +40,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
     // Get initial session
     supabase.auth.getSession().then(({ data: { session: initialSession } }) => {
       if (!mounted) return;
+      forgetLastPerson(initialSession?.user?.id ?? null);
       setSession(initialSession);
       setUser(initialSession?.user ?? null);
       // Authorize the realtime websocket so RLS policies see auth.uid() during postgres_changes
@@ -42,6 +52,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
     const { data: { subscription } } = supabase.auth.onAuthStateChange(
       (_event, newSession) => {
         if (!mounted) return;
+        forgetLastPerson(newSession?.user?.id ?? null);
         setSession(newSession);
         setUser(newSession?.user ?? null);
         // Keep the realtime websocket in sync after refresh / sign-in / sign-out
@@ -54,7 +65,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
       mounted = false;
       subscription.unsubscribe();
     };
-  }, []);
+  }, [forgetLastPerson]);
 
   const signOut = useCallback(async () => {
     await supabase.auth.signOut();
