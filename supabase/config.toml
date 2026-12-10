@@ -221,6 +221,9 @@ verify_jwt = false
 [functions.dialuno-call]
 verify_jwt = true
 
+[functions.dialuno-hangup]
+verify_jwt = true
+
 # Ajimos Dialuno call reports: Dialuno pushes each call here; the secret key in the address is checked in the function.
 [functions.dialuno-webhook]
 verify_jwt = false
