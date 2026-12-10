@@ -3,11 +3,13 @@ import type { PhoneCallTarget } from "@/components/PhoneApp/PhoneCallDialog";
 import { useDialixa, type StartHandlers } from "./DialixaProvider";
 
 /** Same shape as the phone app's call dialog: a target starts the call in the softphone panel. */
-export function DialixaCall({ target, onClose, next, onAdvance }: {
+export function DialixaCall({ target, onClose, next, onAdvance, bulk }: {
   target: PhoneCallTarget | null;
   onClose: () => void;
   next?: PhoneCallTarget | null;
   onAdvance?: (next: PhoneCallTarget) => void;
+  /** The target comes from a bulk call. */
+  bulk?: boolean;
 }) {
   const { start, setNext, detach } = useDialixa();
   const mine = useRef<StartHandlers | null>(null);
@@ -19,6 +21,7 @@ export function DialixaCall({ target, onClose, next, onAdvance }: {
   useEffect(() => {
     if (!target) return;
     const h: StartHandlers = {
+      bulk: !!bulk,
       onClose: () => close.current(),
       onAdvance: advance.current ? (n) => advance.current?.(n) : undefined,
     };

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useLocation } from "react-router-dom";
 import { ChevronDown, Grid3x3, Headphones, Loader2, Mic, MicOff, Pause, Phone, PhoneCall, PhoneIncoming, PhoneOff, Play } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
@@ -146,7 +146,7 @@ export function SoftphonePanel(p: Props) {
       )}
 
       {phase === "outcome" && call?.callId && (
-        <Outcome key={call.callId} callId={call.callId} answeredElsewhere={!call.since && line !== "ready"} next={p.next} onSkip={p.onSkip} onSaved={p.onSaved} />
+        <Outcome key={call.callId} callId={call.callId} answeredElsewhere={!call.since && line !== "ready"} autoNoAnswer={!!call.bulk && call.direction === "outbound" && !!call.since && !call.hungUp} next={p.next} onSkip={p.onSkip} onSaved={p.onSaved} />
       )}
       {phase === "outcome" && !call?.callId && (
         <>
@@ -160,9 +160,11 @@ export function SoftphonePanel(p: Props) {
   );
 }
 
-function Outcome({ callId, answeredElsewhere, next, onSkip, onSaved }: {
+function Outcome({ callId, answeredElsewhere, autoNoAnswer, next, onSkip, onSaved }: {
   callId: string;
   answeredElsewhere: boolean;
+  /** Bulk call: when the contact did not answer, save that and go on without waiting for the caller. */
+  autoNoAnswer: boolean;
   next: PhoneCallTarget | null;
   onSkip: () => void;
   onSaved: (queued: PhoneCallTarget | null) => void;
@@ -175,13 +177,38 @@ function Outcome({ callId, answeredElsewhere, next, onSkip, onSaved }: {
   const [saving, setSaving] = useState(false);
   const subs = (catalog?.subs ?? []).filter((s) => s.disposition_id === dispo);
 
+  // Anything the caller picks or types first is left to the caller.
+  const touched = useRef(false);
+  touched.current = touched.current || !!dispo || !!notes || saving;
+  const [unanswered, setUnanswered] = useState<"checking" | "yes" | "no">(autoNoAnswer ? "checking" : "no");
+  useEffect(() => {
+    if (!autoNoAnswer) return;
+    let gone = false;
+    supabase.functions.invoke("dialuno-result", { body: { callId } })
+      .then(({ data }) => { if (!gone) setUnanswered(data?.ok && data.noAnswer ? "yes" : "no"); })
+      .catch(() => { if (!gone) setUnanswered("no"); });
+    return () => { gone = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [callId]);
+  useEffect(() => {
+    if (unanswered !== "yes" || !catalog || touched.current) return;
+    const d = catalog.dispositions.find((x) => x.name === "Unreachable");
+    const s = d && catalog.subs.find((x) => x.disposition_id === d.id && x.name === "No Answer");
+    if (d && s) store(d.id, s.id, "Saved automatically: the contact did not answer");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [unanswered, catalog]);
+
   const save = async () => {
     if (subs.length > 0 && !sub) { notify.error("Pick a sub-option", ""); return; }
+    await store(dispo, sub || null, notes || null);
+  };
+
+  const store = async (dispositionId: string, subId: string | null, note: string | null) => {
     // Saving reorders the list, so the next contact is fixed now.
     const queued = next;
     setSaving(true);
     const { error } = await supabase.rpc("dialixa_save_outcome" as never, {
-      _call_id: callId, _disposition_id: dispo, _sub_disposition_id: sub || null, _notes: notes || null,
+      _call_id: callId, _disposition_id: dispositionId, _sub_disposition_id: subId, _notes: note,
     } as never);
     setSaving(false);
     if (error) { notify.error("Outcome not saved", error); return; }
@@ -191,7 +218,9 @@ function Outcome({ callId, answeredElsewhere, next, onSkip, onSaved }: {
   return (
     <div className="space-y-3 pt-2">
       <p className="text-sm">
-        {answeredElsewhere ? "Answer the call in your Dialuno softphone. Pick the outcome when it ends." : "Call ended. Pick the outcome."}
+        {answeredElsewhere ? "Answer the call in your Dialuno softphone. Pick the outcome when it ends."
+          : unanswered === "checking" ? "Call ended. Checking whether the contact answered…"
+          : unanswered === "yes" && saving ? "Not answered. Saving No Answer…" : "Call ended. Pick the outcome."}
       </p>
       <div className="space-y-1">
         <Label htmlFor="dx-outcome">Outcome</Label>
@@ -214,7 +243,7 @@ function Outcome({ callId, answeredElsewhere, next, onSkip, onSaved }: {
         <Textarea id="dx-notes" rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} />
       </div>
       <div className="grid grid-cols-2 gap-2">
-        <Button variant="outline" onClick={onSkip}>{next ? "Skip, call next" : "Skip outcome"}</Button>
+        <Button variant="outline" onClick={onSkip} disabled={saving}>{next ? "Skip, call next" : "Skip outcome"}</Button>
         <Button onClick={save} disabled={!dispo || saving}>{saving ? "Saving…" : next ? "Save, call next" : "Save outcome"}</Button>
       </div>
     </div>

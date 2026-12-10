@@ -1128,6 +1128,7 @@ export default function PipelineBoard() {
         <DialixaCall
           target={phoneTarget}
           onClose={() => { setPhoneTarget(null); setBulkQueue(null); }}
+          bulk={!!bulkQueue}
           next={nextPhoneTarget}
           onAdvance={(n) => { setDialledIds((ids) => [...ids, n.id]); setPhoneTarget(n); }}
         />
