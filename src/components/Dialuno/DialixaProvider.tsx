@@ -50,11 +50,6 @@ const RING_WAIT_MS = 45_000;
 const CONNECT_WAIT_MS = 10_000;
 /** A ring that arrives this soon after such a call was closed belongs to it and is turned down. */
 const LATE_RING_MS = 20_000;
-/** Owner, 9 Dec 2026: a disconnected call is closed. Nothing arriving on the line for this long = the call is over. */
-const NO_AUDIO_MS = 5_000;
-/** Total silence on the line for this long also means the other side has gone. */
-const SILENCE_MS = 40_000;
-
 /** Ajimos only: keeps the softphone line open while the caller moves between pages. */
 export function DialixaProvider({ children }: { children: ReactNode }) {
   const { user } = useAuth();
@@ -86,9 +81,7 @@ function ActiveDialixa({ api, softphone, extension }: {
   const [line, setLine] = useState<PanelLine>(softphone ? "connecting" : "off");
   const [call, setCallState] = useState<DialixaCallState | null>(null);
   const [muted, setMuted] = useState(false);
-  const [held, setHeldState] = useState(false);
-  const heldRef = useRef(false);
-  const setHeld = useCallback((h: boolean) => { heldRef.current = h; setHeldState(h); }, []);
+  const [held, setHeld] = useState(false);
   const [next, setNextState] = useState<PhoneCallTarget | null>(null);
   const callRef = useRef<DialixaCallState | null>(null);
   const lineRef = useRef<PanelLine>(line);
@@ -242,28 +235,6 @@ function ActiveDialixa({ api, softphone, extension }: {
     }, CONNECT_WAIT_MS);
     return () => window.clearTimeout(t);
   }, [waitingFor, notify, endAtDialuno]);
-
-  // Disconnected: once nothing more arrives on the line (or only silence for a long time), the call is hung up.
-  const talkingSince = call?.phase === "talking" ? call.since : undefined;
-  useEffect(() => {
-    if (!talkingSince) return;
-    let lastPackets = -1, lastPacketAt = Date.now(), lastSoundAt = Date.now();
-    const t = window.setInterval(async () => {
-      const a = await phone.current?.incomingAudio();
-      if (!a || callRef.current?.phase !== "talking") return;
-      const now = Date.now();
-      if (a.packets !== lastPackets) { lastPackets = a.packets; lastPacketAt = now; }
-      if (a.level > 0.002) lastSoundAt = now;
-      if (heldRef.current) { lastPacketAt = now; lastSoundAt = now; return; }
-      // The no-audio rule starts only once sound has flowed, so a contact's phone still ringing is never cut.
-      if ((a.packets > 0 && now - lastPacketAt >= NO_AUDIO_MS) || now - lastSoundAt >= SILENCE_MS) {
-        window.clearInterval(t);
-        endAtDialuno(callRef.current);
-        try { await phone.current?.hangup(); } catch { patch({ phase: callRef.current?.callId ? "outcome" : "failed" }); }
-      }
-    }, 1000);
-    return () => window.clearInterval(t);
-  }, [talkingSince, patch, endAtDialuno]);
 
   const place = useCallback(async (target: PhoneCallTarget) => {
     const mine = ++placeNo.current;
