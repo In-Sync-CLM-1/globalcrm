@@ -35,6 +35,8 @@ interface Props {
   onHangup: () => void;
   onAnswer: () => void;
   onClose: () => void;
+  /** Leave the outcome unpicked: a bulk call goes on to the next contact. */
+  onSkip: () => void;
   onSaved: (queued: PhoneCallTarget | null) => void;
   onAdvance: () => void;
   onRetry: () => void;
@@ -144,7 +146,7 @@ export function SoftphonePanel(p: Props) {
       )}
 
       {phase === "outcome" && call?.callId && (
-        <Outcome key={call.callId} callId={call.callId} answeredElsewhere={!call.since && line !== "ready"} next={p.next} onClose={p.onClose} onSaved={p.onSaved} />
+        <Outcome key={call.callId} callId={call.callId} answeredElsewhere={!call.since && line !== "ready"} next={p.next} onSkip={p.onSkip} onSaved={p.onSaved} />
       )}
       {phase === "outcome" && !call?.callId && (
         <>
@@ -158,11 +160,11 @@ export function SoftphonePanel(p: Props) {
   );
 }
 
-function Outcome({ callId, answeredElsewhere, next, onClose, onSaved }: {
+function Outcome({ callId, answeredElsewhere, next, onSkip, onSaved }: {
   callId: string;
   answeredElsewhere: boolean;
   next: PhoneCallTarget | null;
-  onClose: () => void;
+  onSkip: () => void;
   onSaved: (queued: PhoneCallTarget | null) => void;
 }) {
   const notify = useNotification();
@@ -212,7 +214,7 @@ function Outcome({ callId, answeredElsewhere, next, onClose, onSaved }: {
         <Textarea id="dx-notes" rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} />
       </div>
       <div className="grid grid-cols-2 gap-2">
-        <Button variant="outline" onClick={onClose}>Skip outcome</Button>
+        <Button variant="outline" onClick={onSkip}>{next ? "Skip, call next" : "Skip outcome"}</Button>
         <Button onClick={save} disabled={!dispo || saving}>{saving ? "Saving…" : next ? "Save, call next" : "Save outcome"}</Button>
       </div>
     </div>
@@ -230,7 +232,7 @@ function NextCall({ name, onAdvance, onStop }: { name: string; onAdvance: () => 
   }, [left]);
   return (
     <div className="space-y-3 pt-3">
-      <p className="text-sm">Outcome saved. Calling <b>{name}</b> in {Math.max(left, 0)}…</p>
+      <p className="text-sm">Calling <b>{name}</b> in {Math.max(left, 0)}…</p>
       <Button variant="outline" className="w-full" onClick={onStop}>Stop calling</Button>
     </div>
   );
