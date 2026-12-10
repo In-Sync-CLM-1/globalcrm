@@ -50,7 +50,9 @@ import { usePhoneAppStatus, usePhoneCallAccess } from "@/hooks/usePhoneApp";
 import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
 import { useDialixaStatus } from "@/hooks/useDialixa";
+import { useUserRole } from "@/hooks/useUserRole";
 import { DialixaCall } from "@/components/Dialuno/DialixaCall";
+import { AutocallButton } from "@/components/Gaming/autocall/AutocallButton";
 import { PhoneAppBar } from "@/components/PhoneApp/PhoneAppBar";
 import { PhoneCallDialog, type PhoneCallTarget } from "@/components/PhoneApp/PhoneCallDialog";
 interface PipelineStage {
@@ -416,6 +418,18 @@ export default function PipelineBoard() {
   // matching thousands of contacts no longer sends their ids back in the request.
   const dispositionFilterId = urlFilters.dispositionId;
   const subDispositionFilterId = urlFilters.subDispositionId;
+  /** Contacts with the latest-outcome filters applied; the other filters are added by applyServerFilters. */
+  const outcomeQuery = (columns: string, options: { count: "exact"; head?: boolean }) => {
+    const byOutcome = !!dispositionFilterId || !!subDispositionFilterId;
+    // The outcome filters read contacts with their latest outcome attached (pipeline_contacts_outcome).
+    let query: any = supabase.from(byOutcome ? "pipeline_contacts_outcome" as any : "contacts").select(columns, options);
+    if (dispositionFilterId === "none") query = query.is("latest_disposition_id", null);
+    else {
+      if (dispositionFilterId) query = query.eq("latest_disposition_id", dispositionFilterId);
+      if (subDispositionFilterId) query = query.eq("latest_sub_disposition_id", subDispositionFilterId);
+    }
+    return query;
+  };
   const { data: contactsData } = useQuery({
     queryKey: ['pipeline-contacts', effectiveOrgId, activeTab, tablePagination.currentPage, tablePagination.pageSize, urlFilters],
     queryFn: async () => {
@@ -437,14 +451,7 @@ export default function PipelineBoard() {
         // Table view: server-side pagination + server-side filtering
         const offset = (tablePagination.currentPage - 1) * tablePagination.pageSize;
         const columns = "id, first_name, last_name, email, phone, company, pipeline_stage_id, job_title, source, status, notes, website, address, city, state, country, created_at, updated_at, industry_type, nature_of_business, created_by, assigned_to, product, whatsapp_outreach_status, category";
-        const byOutcome = !!dispositionFilterId || !!subDispositionFilterId;
-        // The outcome filters read contacts with their latest outcome attached (pipeline_contacts_outcome).
-        let query: any = supabase.from(byOutcome ? "pipeline_contacts_outcome" as any : "contacts").select(columns, { count: 'exact' });
-        if (dispositionFilterId === "none") query = query.is("latest_disposition_id", null);
-        else {
-          if (dispositionFilterId) query = query.eq("latest_disposition_id", dispositionFilterId);
-          if (subDispositionFilterId) query = query.eq("latest_sub_disposition_id", subDispositionFilterId);
-        }
+        let query = outcomeQuery(columns, { count: 'exact' });
         query = query.order("updated_at", { ascending: false });
         query = applyServerFilters(query, urlFilters);
 
@@ -1113,6 +1120,35 @@ export default function PipelineBoard() {
     return Object.values(filters).some((v) => v !== "");
   }, [filters]);
 
+  // Ajimos autocall: the applied filter, for one caller's own contacts.
+  const { isAdmin: isOrgAdmin, isSuperAdmin: isOrgSuperAdmin, isSalesManager } = useUserRole();
+  const canAutocall = gaming.isGaming && !!dialixa?.enabled && (isOrgAdmin || isOrgSuperAdmin || isSalesManager);
+  const autocallFilter = [
+    urlFilters.name && `Name: ${urlFilters.name}`,
+    urlFilters.company && `Company: ${urlFilters.company}`,
+    urlFilters.stageId && `Stage: ${stages.find((s) => s.id === urlFilters.stageId)?.name ?? "chosen stage"}`,
+    urlFilters.dispositionId && `Disposition: ${urlFilters.dispositionId === "none" ? "None" : dispositionsList?.find((d) => d.id === urlFilters.dispositionId)?.name ?? "chosen"}`,
+    urlFilters.subDispositionId && `Sub-disposition: ${subDispositionsList?.find((d) => d.id === urlFilters.subDispositionId)?.name ?? "chosen"}`,
+    urlFilters.product && `Product: ${urlFilters.product}`,
+    urlFilters.emailOutreachStatus && `Email: ${urlFilters.emailOutreachStatus}`,
+    urlFilters.whatsappOutreachStatus && `WhatsApp: ${urlFilters.whatsappOutreachStatus}`,
+  ].filter(Boolean).join(" · ") || "All contacts";
+  const countForCaller = async (callerId: string) => {
+    const { count, error } = await applyServerFilters(outcomeQuery("id", { count: "exact", head: true }), { ...urlFilters, assignedTo: callerId });
+    if (error) throw error;
+    return (count ?? 0) as number;
+  };
+  const idsForCaller = async (callerId: string) => {
+    const size = 1000, out: string[] = [];
+    for (;;) {
+      const { data, error } = await applyServerFilters(outcomeQuery("id", { count: "exact" }), { ...urlFilters, assignedTo: callerId })
+        .order("id").range(out.length, out.length + size - 1);
+      if (error) throw error;
+      out.push(...(data ?? []).map((r: { id: string }) => r.id));
+      if ((data ?? []).length < size) return out;
+    }
+  };
+
   if (loading) {
     return (
       <DashboardLayout>
@@ -1160,6 +1196,7 @@ export default function PipelineBoard() {
                 Upload Contacts
               </Button>
             )}
+            {canAutocall && <AutocallButton filterText={autocallFilter} filterKey={urlFilters} count={countForCaller} ids={idsForCaller} />}
             {gaming.isGaming ? <QuickCallButton /> : <QuickDial />}
           </div>
         </div>

@@ -7,6 +7,7 @@ import { useDialixaStatus } from "@/hooks/useDialixa";
 import type { PhoneCallTarget } from "@/components/PhoneApp/PhoneCallDialog";
 import { Softphone, type LineState, type SoftphoneLogin } from "./softphone";
 import { SoftphonePanel } from "./SoftphonePanel";
+import { useAutocall } from "./useAutocall";
 
 export type CallPhase =
   | "starting"   // asking Dialuno for the call
@@ -26,12 +27,19 @@ export interface DialixaCallState {
   since?: number;
   /** Part of a bulk call. */
   bulk?: boolean;
+  /** Placed from the list a manager started (Autocall). */
+  auto?: boolean;
   /** The caller pressed Hang up, so the end says nothing about whether the contact would have answered. */
   hungUp?: boolean;
 }
 
 export interface StartHandlers {
   bulk?: boolean;
+  auto?: boolean;
+  /** False = do not go on to the next contact (an autocall whose caller is no longer Online). */
+  canGoOn?: () => boolean;
+  /** The caller's line did not open in time. True = stop here and say so. */
+  onMiss?: () => boolean;
   onClose: () => void;
   onAdvance?: (n: PhoneCallTarget) => void;
 }
@@ -239,16 +247,20 @@ function ActiveDialixa({ api, softphone, extension }: {
       autoAnswerUntil.current = 0;
       declineUntil.current = Date.now() + LATE_RING_MS;
       endAtDialuno(c);
+      if (handlers.current?.onMiss?.()) {
+        patch({ phase: "failed", error: "Your line did not connect several times in a row. Refresh the page, then try again." });
+        return;
+      }
       notify.error("Call closed", "It did not connect within 10 seconds.");
       closeOrNext.current();
     }, CONNECT_WAIT_MS);
     return () => window.clearTimeout(t);
-  }, [waitingFor, notify, endAtDialuno]);
+  }, [waitingFor, notify, endAtDialuno, patch]);
 
   const place = useCallback(async (target: PhoneCallTarget) => {
     const mine = ++placeNo.current;
     const bulk = !!handlers.current?.bulk;
-    setCall({ phase: "starting", callId: null, contact: target, direction: "outbound", bulk });
+    setCall({ phase: "starting", callId: null, contact: target, direction: "outbound", bulk, auto: !!handlers.current?.auto });
     const own = lineRef.current !== "off" && lineRef.current !== "other-tab";
     if (own) {
       if (lineRef.current !== "ready") {
@@ -335,14 +347,14 @@ function ActiveDialixa({ api, softphone, extension }: {
       "pipeline-latest-dispositions", "pipeline-latest-sub-dispositions", "pipeline-disposition-filter-ids",
       "pipeline-contacts", "gaming-day-stats", "gaming-dispo-counts", "gaming-hourly-counts",
     ]) queryClient.invalidateQueries({ queryKey: [key] });
-    if (queued && handlers.current?.onAdvance) { patch({ phase: "next", contact: queued }); return; }
+    if (queued && handlers.current?.onAdvance && handlers.current.canGoOn?.() !== false) { patch({ phase: "next", contact: queued }); return; }
     notify.success("Outcome saved", "");
     close();
   }, [close, notify, patch, queryClient]);
 
   closeOrNext.current = () => {
     const n = nextRef.current;
-    if (n && handlers.current?.onAdvance) { patch({ phase: "next", contact: n }); return; }
+    if (n && handlers.current?.onAdvance && handlers.current.canGoOn?.() !== false) { patch({ phase: "next", contact: n }); return; }
     close();
   };
 
@@ -353,6 +365,8 @@ function ActiveDialixa({ api, softphone, extension }: {
     // The page moves its target on, which starts the next call.
     if (h?.onAdvance) h.onAdvance(c.contact); else close();
   }, [close]);
+
+  const autocall = useAutocall({ ready: line === "ready", call, callRef, start, setNext, close });
 
   useEffect(() => {
     api.current = { start, setNext, detach, openQuickCall: () => setOpenRequest((n) => n + 1) };
@@ -366,6 +380,7 @@ function ActiveDialixa({ api, softphone, extension }: {
         openRequest={openRequest} onQuickCall={(t) => { start(t); }}
         extension={extension} line={line} call={call} muted={muted} held={held}
         next={handlers.current?.onAdvance ? next : null}
+        autocall={autocall.text} onTakeBreak={autocall.takeBreak}
         onHangup={hangup} onAnswer={answer} onClose={close} onSkip={() => closeOrNext.current()} onSaved={saved} onAdvance={advance}
         onRetry={() => { if (call?.contact) place(call.contact); }}
         onMute={(m) => { phone.current?.setMuted(m); setMuted(m); }}
