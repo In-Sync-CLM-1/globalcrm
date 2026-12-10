@@ -36,6 +36,9 @@ interface Props {
   muted: boolean;
   held: boolean;
   next: PhoneCallTarget | null;
+  /** Where the manager's autocall list stands; null = none. */
+  autocall: string | null;
+  onTakeBreak: () => void;
   onHangup: () => void;
   onAnswer: () => void;
   onClose: () => void;
@@ -78,7 +81,7 @@ export function SoftphonePanel(p: Props) {
         className="fixed bottom-4 right-4 z-40 flex items-center gap-2 rounded-full border bg-card px-4 py-2 text-sm shadow-lg"
       >
         <span className={`h-2.5 w-2.5 rounded-full ${LINE[line].dot}`} />
-        {call ? <Headphones className="h-4 w-4" /> : <Phone className="h-4 w-4" />} {call ? name : "Quick call"}
+        {call ? <Headphones className="h-4 w-4" /> : <Phone className="h-4 w-4" />} {call ? name : p.autocall ? "Autocall" : "Quick call"}
       </button>
     );
   }
@@ -90,6 +93,8 @@ export function SoftphonePanel(p: Props) {
         <span className="flex-1">{LINE[line].text} · Extension {p.extension}</span>
         <button type="button" onClick={() => setOpen(false)} aria-label="Hide the softphone"><ChevronDown className="h-4 w-4" /></button>
       </div>
+
+      {p.autocall && <p className="mt-2 rounded-md bg-muted px-2 py-1 text-xs font-medium tabular-nums">{p.autocall}</p>}
 
       {!call && (
         <QuickCallForm canCall={line === "ready" || line === "off" || line === "other-tab"} onCall={p.onQuickCall} />
@@ -160,7 +165,7 @@ export function SoftphonePanel(p: Props) {
         </>
       )}
 
-      {phase === "next" && <NextCall key={call?.contact?.id} name={name} onAdvance={p.onAdvance} onStop={p.onClose} />}
+      {phase === "next" && <NextCall key={call?.contact?.id} name={name} onAdvance={p.onAdvance} stopLabel={call?.auto ? "Take a break" : "Stop calling"} onStop={call?.auto ? p.onTakeBreak : p.onClose} />}
     </Card>
   );
 }
@@ -255,7 +260,7 @@ function Outcome({ callId, answeredElsewhere, autoNoAnswer, next, onSkip, onSave
   );
 }
 
-function NextCall({ name, onAdvance, onStop }: { name: string; onAdvance: () => void; onStop: () => void }) {
+function NextCall({ name, onAdvance, stopLabel, onStop }: { name: string; onAdvance: () => void; stopLabel: string; onStop: () => void }) {
   const { data: status } = useDialixaStatus();
   const [left, setLeft] = useState(status?.next_call_gap ?? NEXT_DELAY);
   useEffect(() => {
@@ -267,7 +272,7 @@ function NextCall({ name, onAdvance, onStop }: { name: string; onAdvance: () => 
   return (
     <div className="space-y-3 pt-3">
       <p className="text-sm">Calling <b>{name}</b> in {Math.max(left, 0)}…</p>
-      <Button variant="outline" className="w-full" onClick={onStop}>Stop calling</Button>
+      <Button variant="outline" className="w-full" onClick={onStop}>{stopLabel}</Button>
     </div>
   );
 }
