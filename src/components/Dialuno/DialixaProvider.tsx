@@ -24,9 +24,14 @@ export interface DialixaCallState {
   direction: "outbound" | "inbound";
   error?: string;
   since?: number;
+  /** Part of a bulk call. */
+  bulk?: boolean;
+  /** The caller pressed Hang up, so the end says nothing about whether the contact would have answered. */
+  hungUp?: boolean;
 }
 
 export interface StartHandlers {
+  bulk?: boolean;
   onClose: () => void;
   onAdvance?: (n: PhoneCallTarget) => void;
 }
@@ -238,7 +243,8 @@ function ActiveDialixa({ api, softphone, extension }: {
 
   const place = useCallback(async (target: PhoneCallTarget) => {
     const mine = ++placeNo.current;
-    setCall({ phase: "starting", callId: null, contact: target, direction: "outbound" });
+    const bulk = !!handlers.current?.bulk;
+    setCall({ phase: "starting", callId: null, contact: target, direction: "outbound", bulk });
     const own = lineRef.current !== "off" && lineRef.current !== "other-tab";
     if (own) {
       if (lineRef.current !== "ready") {
@@ -256,7 +262,7 @@ function ActiveDialixa({ api, softphone, extension }: {
       }
       autoAnswerUntil.current = Date.now() + RING_WAIT_MS;
     }
-    const { data, error } = await supabase.functions.invoke("dialuno-call", { body: { contactId: target.id } });
+    const { data, error } = await supabase.functions.invoke("dialuno-call", { body: { contactId: target.id, bulk } });
     const c = callRef.current;
     const gone = mine !== placeNo.current || !c || c.contact?.id !== target.id || c.direction !== "outbound" || c.phase === "next";
     // Closed or hung up before Dialuno replied: the call is ended now that its reference is known.
@@ -309,6 +315,7 @@ function ActiveDialixa({ api, softphone, extension }: {
     if (!c) return;
     if (c.phase === "incoming") { try { await phone.current?.decline(); } catch { /* caller gave up */ } setCall(null); return; }
     endAtDialuno(c);
+    patch({ hungUp: true });
     if (c.phase === "talking") { try { await phone.current?.hangup(); } catch { patch({ phase: c.callId ? "outcome" : "failed" }); } return; }
     // Not answered yet: stop answering for the caller, so the contact is not dialled.
     autoAnswerUntil.current = 0;

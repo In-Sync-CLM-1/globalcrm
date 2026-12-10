@@ -49,7 +49,7 @@ Deno.serve(async (req) => {
     const { data: { user } } = await asUser.auth.getUser(auth.replace(/^Bearer\s+/i, ""));
     if (!user) return reply({ ok: false, error: "Please sign in again" });
 
-    const { contactId } = await req.json();
+    const { contactId, bulk } = await req.json();
     const { data: begun, error: beginError } = await asUser.rpc("dialixa_begin_call", { _contact_id: contactId });
     if (beginError) return reply({ ok: false, error: beginError.message });
     callId = begun as string;
@@ -95,7 +95,7 @@ Deno.serve(async (req) => {
       return await fail(MESSAGES[code] ?? "Dialuno could not start the call. Try again.", res.status);
     }
     await service.from("dialixa_calls")
-      .update({ status: "accepted", http_status: res.status, provider_call_id: body.callId ?? body.callid ?? null })
+      .update({ status: "accepted", http_status: res.status, provider_call_id: body.callId ?? body.callid ?? null, is_bulk: bulk === true })
       .eq("id", callId);
     return reply({ ok: true, callId });
   } catch (e) {

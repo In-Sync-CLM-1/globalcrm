@@ -9,7 +9,7 @@ import { useUrlState } from "@/hooks/useUrlState";
 import { CELL, Fig, NUM, Person, ROW, StatusChip, TH, TableCard, type Tone } from "./GamingTable";
 import { fmtHM } from "./gamingStats";
 
-interface CallerRow { user_id: string | null; name: string; calls: number; outbound: number; inbound: number; connected: number; clean: number; talk_secs: number }
+interface CallerRow { user_id: string | null; name: string; calls: number; outbound: number; inbound: number; connected: number; clean: number; talk_secs: number; bulk?: number }
 interface CallRow {
   id: string; user_id: string | null; caller: string; contact_id: string | null; player: string; direction: string; status: string | null;
   started_at: string; talk_secs: number; disconnected_by: string | null; hangup_cause: string | null; has_recording?: boolean; outcome: string | null;
@@ -64,7 +64,7 @@ export function DialixaCallReport({ from, to }: { from: string; to: string }) {
       <Table>
         <TableHeader>
           <TableRow className="hover:bg-transparent">
-            <TH>Caller</TH><TH right>Calls</TH><TH right>Outgoing</TH><TH right>Incoming</TH><TH right>Connected</TH><TH right>Clean</TH><TH right>Talk time</TH><TH right>Average talk</TH>
+            <TH>Caller</TH><TH right>Calls</TH><TH right>Outgoing</TH><TH right>From bulk call</TH><TH right>Incoming</TH><TH right>Connected</TH><TH right>Clean</TH><TH right>Talk time</TH><TH right>Average talk</TH>
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -73,6 +73,7 @@ export function DialixaCallReport({ from, to }: { from: string; to: string }) {
               <TableCell className={CELL}><Person name={c.name} /></TableCell>
               <TableCell className={NUM}><Fig v={c.calls} bold /></TableCell>
               <TableCell className={NUM}><Fig v={c.outbound} /></TableCell>
+              <TableCell className={NUM}><Fig v={c.bulk ?? 0} /></TableCell>
               <TableCell className={NUM}><Fig v={c.inbound} /></TableCell>
               <TableCell className={NUM}><Fig v={c.connected} /></TableCell>
               <TableCell className={NUM}><Fig v={c.clean} /></TableCell>
