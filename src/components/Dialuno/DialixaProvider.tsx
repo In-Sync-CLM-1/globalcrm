@@ -354,7 +354,7 @@ function ActiveDialixa({ api, softphone, extension }: {
       <SoftphonePanel
         extension={extension} line={line} call={call} muted={muted} held={held}
         next={handlers.current?.onAdvance ? next : null}
-        onHangup={hangup} onAnswer={answer} onClose={close} onSaved={saved} onAdvance={advance}
+        onHangup={hangup} onAnswer={answer} onClose={close} onSkip={() => closeOrNext.current()} onSaved={saved} onAdvance={advance}
         onRetry={() => { if (call?.contact) place(call.contact); }}
         onMute={(m) => { phone.current?.setMuted(m); setMuted(m); }}
         onHold={async (h) => { try { await phone.current?.setHeld(h); setHeld(h); } catch { notify.error("Hold did not work", ""); } }}
