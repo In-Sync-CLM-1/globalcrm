@@ -1,3 +1,4 @@
+import { DUBAI } from "@/lib/orgTimeZone";
 import { useQuery } from "@tanstack/react-query";
 import { format } from "date-fns";
 import { supabase } from "@/integrations/supabase/client";
@@ -84,7 +85,7 @@ export function fmtHM(secs: number): string {
 
 export function fmtClock(iso: string | null): string {
   if (!iso) return "—";
-  return new Date(iso).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "Asia/Kolkata" });
+  return new Date(iso).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: DUBAI });
 }
 
 export const dayKey = (d: Date) => format(d, "yyyy-MM-dd");
@@ -206,7 +207,7 @@ export function useLatestCallDay(orgId: string, agentId?: string | null) {
       if (agentId) q = q.eq("agent_id", agentId);
       const { data } = await q;
       const at = data?.[0]?.started_at;
-      return at ? new Date(at).toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" }) : null;
+      return at ? new Date(at).toLocaleDateString("en-CA", { timeZone: DUBAI }) : null;
     },
     enabled: !!orgId,
   });

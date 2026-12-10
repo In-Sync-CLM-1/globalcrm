@@ -1,3 +1,4 @@
+import { DUBAI } from "@/lib/orgTimeZone";
 import { useMemo, type ReactNode } from "react";
 import { addDays, differenceInCalendarDays, format, parseISO, startOfMonth, startOfWeek, subMonths } from "date-fns";
 import { ArrowDown, ArrowUp, type LucideIcon } from "lucide-react";
@@ -12,14 +13,14 @@ const day = (d: Date) => format(d, "yyyy-MM-dd");
 const VERSUS: Record<Period, string> = { today: "yesterday", week: "last week", month: "last month" };
 
 /** Today in India, whatever the computer's own time zone. */
-const indiaToday = () => parseISO(new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" }));
+const dubaiToday = () => parseISO(new Date().toLocaleDateString("en-CA", { timeZone: DUBAI }));
 
 /** The chosen period, and the same stretch of the period before it. */
 export function usePeriod() {
   const [period, setPeriod] = useUrlState<Period>("period", "today");
   return useMemo(() => {
     const p: Period = period === "week" || period === "month" ? period : "today";
-    const now = indiaToday();
+    const now = dubaiToday();
     const from = p === "today" ? now : p === "week" ? startOfWeek(now, { weekStartsOn: 1 }) : startOfMonth(now);
     const span = differenceInCalendarDays(now, from);
     const prevFrom = p === "today" ? addDays(now, -1) : p === "week" ? addDays(from, -7) : startOfMonth(subMonths(now, 1));

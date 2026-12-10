@@ -1,3 +1,4 @@
+import { DUBAI } from "@/lib/orgTimeZone";
 import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { addDays, format, parseISO } from "date-fns";
@@ -148,7 +149,7 @@ export default function GamingCallLogs() {
                   <TableRow key={r.id} className={`${ROW} cursor-pointer`} onClick={() => setOpenId(r.id)}>
                     <TableCell className={`${CELL} whitespace-nowrap`}>
                       <p className="font-medium text-foreground">{r.started_at ? format(new Date(r.started_at), "d MMM") : "-"}</p>
-                      <p className="text-xs text-muted-foreground">{r.started_at ? new Date(r.started_at).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "Asia/Kolkata" }) : ""}</p>
+                      <p className="text-xs text-muted-foreground">{r.started_at ? new Date(r.started_at).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: DUBAI }) : ""}</p>
                     </TableCell>
                     <TableCell className={CELL}>{r.caller_type === "ai" ? <Person name="AI assistant" sub="Automated" /> : <Person name={nameOf[r.agent_id ?? ""] ?? "Caller"} />}</TableCell>
                     <TableCell className={CELL}><p className="font-medium text-foreground">{lead}</p><p className="text-xs tabular-nums text-muted-foreground">{r.contacts?.phone ?? ""}</p></TableCell>

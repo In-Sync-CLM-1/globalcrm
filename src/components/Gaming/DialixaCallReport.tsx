@@ -1,3 +1,4 @@
+import { DUBAI } from "@/lib/orgTimeZone";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
@@ -22,7 +23,7 @@ const STATUS: Record<string, { tone: Tone; label: string }> = {
   missed: { tone: "warn", label: "Missed" }, failed: { tone: "bad", label: "Failed" },
 };
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
-const when = (iso: string) => new Date(iso).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "Asia/Kolkata" });
+const when = (iso: string) => new Date(iso).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hour12: false, timeZone: DUBAI });
 
 /** Ajimos: calls as Dialuno recorded them. Shown to the calling manager and admins once Dialuno reports are on. */
 export function DialixaCallReport({ from, to }: { from: string; to: string }) {

@@ -10,6 +10,7 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/comp
 import { ChevronLeft, ChevronRight, Download, Users } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useOrgContext } from "@/hooks/useOrgContext";
+import { DUBAI } from "@/lib/orgTimeZone";
 import { useGamingAccess } from "@/hooks/useGamingAccess";
 import { useUrlState } from "@/hooks/useUrlState";
 
@@ -51,9 +52,9 @@ function nameOf(p: Profile): string {
   return [p.first_name, p.last_name].filter(Boolean).join(" ") || p.email || "Unknown";
 }
 
-function fmtTimeISO(t: string | null): string {
+function fmtTimeISO(t: string | null, timeZone?: string): string {
   if (!t) return "";
-  return new Date(t).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", hour12: false });
+  return new Date(t).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone });
 }
 
 export default function SDRAttendanceReport() {
@@ -261,7 +262,7 @@ export default function SDRAttendanceReport() {
   });
 
   function downloadCSV() {
-    const header = ["Employee", "Email", "Date", "Day", "Day Type", "Status", "Detail", "Sign In (IST)", "Sign Out (IST)", "Hours"];
+    const header = ["Employee", "Email", "Date", "Day", "Day Type", "Status", "Detail", isGaming ? "Sign In (Dubai)" : "Sign In (IST)", isGaming ? "Sign Out (Dubai)" : "Sign Out (IST)", "Hours"];
     const rows: string[][] = [header];
     profiles.forEach((p) => {
       const joining = firstAttendance[p.id] ? parseISO(firstAttendance[p.id]) : null;
@@ -277,8 +278,8 @@ export default function SDRAttendanceReport() {
           dayType,
           c.status.toUpperCase(),
           c.detail || "",
-          fmtTimeISO(c.row?.sign_in_time || null),
-          fmtTimeISO(c.row?.sign_out_time || null),
+          fmtTimeISO(c.row?.sign_in_time || null, isGaming ? DUBAI : undefined),
+          fmtTimeISO(c.row?.sign_out_time || null, isGaming ? DUBAI : undefined),
           c.row?.total_hours ? Number(c.row.total_hours).toFixed(2) : "",
         ]);
       });
@@ -436,7 +437,7 @@ export default function SDRAttendanceReport() {
                             const c = cellStatus(s.profile.id, d, joining);
                             const tooltipText = (() => {
                               const ds = format(d, "EEE, MMM d");
-                              if (c.status === "present") return `${ds}: Present  In ${fmtTimeISO(c.row?.sign_in_time || null)}  Out ${fmtTimeISO(c.row?.sign_out_time || null) || "—"}  ${c.row?.total_hours ? Number(c.row.total_hours).toFixed(2) + "h" : ""}`;
+                              if (c.status === "present") return `${ds}: Present  In ${fmtTimeISO(c.row?.sign_in_time || null, isGaming ? DUBAI : undefined)}  Out ${fmtTimeISO(c.row?.sign_out_time || null, isGaming ? DUBAI : undefined) || "—"}  ${c.row?.total_hours ? Number(c.row.total_hours).toFixed(2) + "h" : ""}`;
                               if (c.status === "half_day") return `${ds}: Half Day`;
                               if (c.status === "leave") return `${ds}: Leave (${c.detail})`;
                               if (c.status === "absent") return `${ds}: Absent`;

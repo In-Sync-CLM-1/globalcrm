@@ -1,3 +1,4 @@
+import { DUBAI } from "@/lib/orgTimeZone";
 import { useViewerScope } from "@/hooks/useViewerScope";
 import { useEffect, useState } from "react";
 import { Input } from "@/components/ui/input";
@@ -21,7 +22,7 @@ export function GamingManagerDashboard({ orgId }: { orgId: string }) {
   const [tFrom, setTFrom] = useState(from);
   const [tTo, setTTo] = useState(to);
   useEffect(() => { setTFrom(from); setTTo(to); }, [from, to]);
-  const today = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
+  const today = new Date().toLocaleDateString("en-CA", { timeZone: DUBAI });
   const tableNow = useDayOutcomes(orgId, tFrom, tTo);
   const talk = useCallerTalk(orgId, tFrom, tTo);
   const talkOf = (ids: (id: string) => boolean) => (talk.data ?? []).filter((r) => ids(r.agent_id)).reduce(

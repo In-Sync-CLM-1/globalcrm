@@ -1,3 +1,4 @@
+import { DUBAI } from "@/lib/orgTimeZone";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "react-router-dom";
@@ -37,7 +38,7 @@ const CATEGORY_TONE: Record<string, Tone> = { positive: "good", follow_up: "warn
 const n = (v: number) => v.toLocaleString("en-IN");
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 const when = (iso: string | null | undefined) =>
-  iso ? new Date(iso).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "Asia/Kolkata" }) : "—";
+  iso ? new Date(iso).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hour12: false, timeZone: DUBAI }) : "—";
 const nextDay = (d: string) => format(addDays(parseISO(d), 1), "yyyy-MM-dd");
 
 interface Ctx {
@@ -584,7 +585,7 @@ export default function GamingReports({ orgId }: { orgId: string }) {
   const callers = scope ? allCallers.filter((x) => scope.has(x.id)) : allCallers;
 
   const [open, setOpen] = useUrlState("report", "", { push: true });
-  const today = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
+  const today = new Date().toLocaleDateString("en-CA", { timeZone: DUBAI });
   const [fromParam, setFrom] = useUrlState("from", "");
   const [toParam, setTo] = useUrlState("to", "");
   const [caller, setCaller] = useUrlState("caller", "all");
