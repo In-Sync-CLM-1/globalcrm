@@ -67,7 +67,7 @@ export function StatCard({ label, value, prev, versus, icon: Icon, hint }: {
 }
 
 /** Call volume: by hour for today, by day for a week or month, with every figure of the Callers table. */
-export function VolumeCard({ period, from, to, buckets }: { period: Period; from: string; to: string; buckets: VolumeBucket[] }) {
+export function VolumeCard({ period, from, to, buckets, action }: { period: Period; from: string; to: string; buckets: VolumeBucket[]; action?: ReactNode }) {
   const points = useMemo(() => {
     const empty = (label: string): VolumePoint => ({ label, calls: 0, connected: 0, registered: 0, activated: 0, talk: 0, clean: 0, cleanSecs: 0 });
     const add = (p: VolumePoint, r: VolumeBucket) => {
@@ -91,8 +91,13 @@ export function VolumeCard({ period, from, to, buckets }: { period: Period; from
   const option = useMemo(() => volumeOption(points), [points]);
   return (
     <Card className="rounded-xl p-4 shadow-sm">
-      <h2 className="text-sm font-semibold text-foreground">Call volume</h2>
-      <p className="text-xs text-muted-foreground">{period === "today" ? "By hour today" : `By day this ${period}`}. Talk time and clean time in minutes (right scale); a clean call talks for more than 40 seconds.</p>
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div>
+          <h2 className="text-sm font-semibold text-foreground">Call volume</h2>
+          <p className="text-xs text-muted-foreground">{period === "today" ? "By hour today" : `By day this ${period}`}. Talk time and clean time in minutes (right scale); a clean call talks for more than 40 seconds.</p>
+        </div>
+        {action}
+      </div>
       <div className="mt-2 h-[clamp(200px,calc(100vh-430px),20rem)]"><EChart option={option} /></div>
     </Card>
   );

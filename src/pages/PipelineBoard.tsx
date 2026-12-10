@@ -1180,12 +1180,12 @@ export default function PipelineBoard() {
         />
       )}
       <div className="space-y-4">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap gap-y-3 items-center justify-between">
           <div>
             <h1 className="text-3xl font-bold">Pipeline Board</h1>
             <p className="text-muted-foreground">View and manage your sales pipeline</p>
           </div>
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3">
             <Button onClick={() => setCreateContactDialogOpen(true)}>
               <Plus className="h-4 w-4 mr-2" />
               Create Contact
