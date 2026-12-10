@@ -29,6 +29,7 @@ import { UserSelector } from "@/components/common/UserSelector";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, DropdownMenuSeparator } from "@/components/ui/dropdown-menu";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { QuickDial } from "@/components/Contact/QuickDial";
+import { QuickCallButton } from "@/components/Dialuno/QuickCall";
 import { CreateContactDialog } from "@/components/Contact/CreateContactDialog";
 import { useUrlFilterState } from "@/hooks/useUrlFilterState";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -1159,7 +1160,7 @@ export default function PipelineBoard() {
                 Upload Contacts
               </Button>
             )}
-            {!gaming.isGaming && <QuickDial />}
+            {gaming.isGaming ? <QuickCallButton /> : <QuickDial />}
           </div>
         </div>
 

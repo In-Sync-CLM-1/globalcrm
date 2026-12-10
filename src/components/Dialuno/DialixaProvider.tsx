@@ -42,11 +42,13 @@ export type PanelLine = LineState | "off" | "other-tab";
 interface DialixaContextValue {
   start: (target: PhoneCallTarget, handlers?: StartHandlers) => boolean;
   setNext: (n: PhoneCallTarget | null) => void;
+  /** Opens the softphone with its number box. */
+  openQuickCall: () => void;
   /** The page that started a call has gone: the call carries on, Next-call mode stops. */
   detach: (handlers: StartHandlers) => void;
 }
 
-const Ctx = createContext<DialixaContextValue>({ start: () => false, setNext: () => undefined, detach: () => undefined });
+const Ctx = createContext<DialixaContextValue>({ start: () => false, setNext: () => undefined, openQuickCall: () => undefined, detach: () => undefined });
 export const useDialixa = () => useContext(Ctx);
 
 /** Dialuno rings the caller's extension within this time of a click, so that ring is answered for them. */
@@ -63,6 +65,7 @@ export function DialixaProvider({ children }: { children: ReactNode }) {
   const value = useMemo<DialixaContextValue>(() => ({
     start: (t, h) => api.current?.start(t, h) ?? false,
     setNext: (n) => api.current?.setNext(n),
+    openQuickCall: () => api.current?.openQuickCall(),
     detach: (h) => api.current?.detach(h),
   }), []);
   // The pages stay mounted as they are whether or not the softphone is on.
@@ -87,6 +90,7 @@ function ActiveDialixa({ api, softphone, extension }: {
   const [call, setCallState] = useState<DialixaCallState | null>(null);
   const [muted, setMuted] = useState(false);
   const [held, setHeld] = useState(false);
+  const [openRequest, setOpenRequest] = useState(0);
   const [next, setNextState] = useState<PhoneCallTarget | null>(null);
   const callRef = useRef<DialixaCallState | null>(null);
   const lineRef = useRef<PanelLine>(line);
@@ -351,7 +355,7 @@ function ActiveDialixa({ api, softphone, extension }: {
   }, [close]);
 
   useEffect(() => {
-    api.current = { start, setNext, detach };
+    api.current = { start, setNext, detach, openQuickCall: () => setOpenRequest((n) => n + 1) };
     return () => { api.current = null; };
   }, [api, start, setNext, detach]);
 
@@ -359,6 +363,7 @@ function ActiveDialixa({ api, softphone, extension }: {
     <>
       <audio ref={audio} autoPlay className="hidden" />
       <SoftphonePanel
+        openRequest={openRequest} onQuickCall={(t) => { start(t); }}
         extension={extension} line={line} call={call} muted={muted} held={held}
         next={handlers.current?.onAdvance ? next : null}
         onHangup={hangup} onAnswer={answer} onClose={close} onSkip={() => closeOrNext.current()} onSaved={saved} onAdvance={advance}

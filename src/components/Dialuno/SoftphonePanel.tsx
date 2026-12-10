@@ -12,6 +12,7 @@ import { AJIMOS_ORG_ID, useDispositionCatalog } from "@/components/Gaming/gaming
 import type { PhoneCallTarget } from "@/components/PhoneApp/PhoneCallDialog";
 import type { DialixaCallState, PanelLine } from "./DialixaProvider";
 import { useDialixaStatus } from "@/hooks/useDialixa";
+import { QuickCallForm } from "./QuickCall";
 
 const LINE: Record<PanelLine, { text: string; dot: string }> = {
   ready: { text: "Ready for calls", dot: "bg-emerald-500" },
@@ -26,6 +27,9 @@ const NEXT_DELAY = 3; // used when the admin has not set a gap
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 
 interface Props {
+  /** Goes up each time a Quick call button is pressed. */
+  openRequest: number;
+  onQuickCall: (t: PhoneCallTarget) => void;
   extension: string;
   line: PanelLine;
   call: DialixaCallState | null;
@@ -55,6 +59,7 @@ export function SoftphonePanel(p: Props) {
 
   const phase = call?.phase;
   useEffect(() => { if (phase) setOpen(true); }, [phase]);
+  useEffect(() => { if (p.openRequest) setOpen(true); }, [p.openRequest]);
   useEffect(() => { if (phase !== "talking") setKeys(false); }, [phase]);
   useEffect(() => {
     if (phase !== "talking") return;
@@ -73,7 +78,7 @@ export function SoftphonePanel(p: Props) {
         className="fixed bottom-4 right-4 z-40 flex items-center gap-2 rounded-full border bg-card px-4 py-2 text-sm shadow-lg"
       >
         <span className={`h-2.5 w-2.5 rounded-full ${LINE[line].dot}`} />
-        <Headphones className="h-4 w-4" /> {call ? name : "Softphone"}
+        {call ? <Headphones className="h-4 w-4" /> : <Phone className="h-4 w-4" />} {call ? name : "Quick call"}
       </button>
     );
   }
@@ -87,7 +92,7 @@ export function SoftphonePanel(p: Props) {
       </div>
 
       {!call && (
-        <p className="pt-3 text-sm text-muted-foreground">Press Call on a contact to start.</p>
+        <QuickCallForm canCall={line === "ready" || line === "off" || line === "other-tab"} onCall={p.onQuickCall} />
       )}
 
       {call && phase !== "next" && <p className="pt-3 text-base font-semibold">{name}</p>}
