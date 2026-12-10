@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useOrgContext } from "@/hooks/useOrgContext";
+import { orgTimeZone } from "@/lib/orgTimeZone";
 import { useNotification } from "@/hooks/useNotification";
 import {
   Dialog,
@@ -25,8 +26,6 @@ import { toZonedTime, fromZonedTime } from "date-fns-tz";
 import { CalendarEvent, CalendarEventType } from "@/types/calendar";
 import { Loader2, AlertTriangle, Flag, Minus } from "lucide-react";
 
-// IST timezone
-const IST_TIMEZONE = "Asia/Kolkata";
 
 type ActivityPriority = 'urgent' | 'important' | 'normal';
 
@@ -111,7 +110,7 @@ export function EditCalendarActivityDialog({
 
       // Parse scheduled datetime in IST and convert to UTC for storage
       const localISTDate = new Date(`${scheduledDate}T${scheduledTime}`);
-      const scheduledAtUTC = fromZonedTime(localISTDate, IST_TIMEZONE);
+      const scheduledAtUTC = fromZonedTime(localISTDate, orgTimeZone(effectiveOrgId));
 
       if (event.source === "task") {
         // Update task

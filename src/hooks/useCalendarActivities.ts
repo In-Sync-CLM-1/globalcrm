@@ -1,13 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useOrgContext } from "@/hooks/useOrgContext";
+import { orgTimeZone } from "@/lib/orgTimeZone";
 import { CalendarEvent, CalendarEventType, CalendarFilters, TaskStatus, ViewMode } from "@/types/calendar";
 import { startOfMonth, endOfMonth, addDays, format } from "date-fns";
 import { toZonedTime } from "date-fns-tz";
 import { useEffect, useState } from "react";
 
-// IST timezone
-const IST_TIMEZONE = "Asia/Kolkata";
 
 interface UseCalendarActivitiesOptions {
   currentDate: Date;
@@ -18,6 +17,7 @@ interface UseCalendarActivitiesOptions {
 
 export function useCalendarActivities({ currentDate, filters, viewMode = 'all', selectedUserIds }: UseCalendarActivitiesOptions) {
   const { effectiveOrgId } = useOrgContext();
+  const timeZone = orgTimeZone(effectiveOrgId);
   const [currentUserId, setCurrentUserId] = useState<string | null>(null);
 
   // Get current user ID for filtering tasks
@@ -199,7 +199,7 @@ export function useCalendarActivities({ currentDate, filters, viewMode = 'all', 
     const isCallback = !activity.scheduled_at && !!activity.next_action_date;
     const callbackStillDue = isCallback && new Date(activity.next_action_date).getTime() >= startOfToday.getTime();
     // Convert UTC to IST for display
-    const dateTimeIST = toZonedTime(new Date(dateTimeUtc), IST_TIMEZONE);
+    const dateTimeIST = toZonedTime(new Date(dateTimeUtc), timeZone);
     const contactName = activity.contacts 
       ? `${activity.contacts.first_name || ''} ${activity.contacts.last_name || ''}`.trim()
       : undefined;
@@ -245,7 +245,7 @@ export function useCalendarActivities({ currentDate, filters, viewMode = 'all', 
       : undefined;
     
     // Convert UTC to IST for display
-    const taskDateTimeIST = toZonedTime(new Date(task.due_date), IST_TIMEZONE);
+    const taskDateTimeIST = toZonedTime(new Date(task.due_date), timeZone);
 
     return {
       id: task.id,

@@ -2,6 +2,7 @@ import { useState, useMemo } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useOrgContext } from "@/hooks/useOrgContext";
+import { orgTimeZone } from "@/lib/orgTimeZone";
 import { useNotification } from "@/hooks/useNotification";
 import {
   Dialog,
@@ -27,8 +28,6 @@ import { CalendarEventType } from "@/types/calendar";
 import { Loader2, Repeat, Info, AlertTriangle, Flag, Minus } from "lucide-react";
 import { generateRecurrenceInstances, countRecurrenceInstances, dayLabels } from "@/utils/recurrenceGenerator";
 
-// IST timezone
-const IST_TIMEZONE = "Asia/Kolkata";
 
 type ActivityPriority = 'urgent' | 'important' | 'normal';
 
@@ -138,7 +137,7 @@ export function CreateCalendarActivityDialog({
       const localISTDate = new Date(selectedDate);
       localISTDate.setHours(hours, minutes, 0, 0);
       // Convert IST time to UTC for database storage
-      const scheduledAtUTC = fromZonedTime(localISTDate, IST_TIMEZONE);
+      const scheduledAtUTC = fromZonedTime(localISTDate, orgTimeZone(effectiveOrgId));
 
       if (isRecurring && selectedDays.length > 0) {
         // Create recurring pattern first
@@ -172,6 +171,7 @@ export function CreateCalendarActivityDialog({
 
         // Generate all instances
         const instances = generateRecurrenceInstances({
+          timeZone: orgTimeZone(effectiveOrgId),
           startDate: selectedDate,
           daysOfWeek: selectedDays,
           durationType,
