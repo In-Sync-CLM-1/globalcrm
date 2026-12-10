@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { Input } from "@/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { BadgeCheck, Phone, PhoneCall, Star, UserCheck } from "lucide-react";
 import { Table, TableBody, TableCell, TableHeader, TableRow } from "@/components/ui/table";
 import { CELL, Fig, NUM, Person, ROW, TH, TableCard } from "./GamingTable";
@@ -19,7 +20,9 @@ export function GamingManagerDashboard({ orgId }: { orgId: string }) {
   const callers = scope ? allCallers.filter((c) => scope.has(c.id)) : allCallers;
   const now = useDayOutcomes(orgId, from, to);
   const before = useDayOutcomes(orgId, prevFrom, prevTo);
-  const buckets = useVolumeBuckets(orgId, from, to);
+  // The Call volume graph can show one caller.
+  const [graphOf, setGraphOf] = useState("all");
+  const buckets = useVolumeBuckets(orgId, from, to, graphOf === "all" ? null : graphOf);
   // The Callers table has its own From–To dates; they follow the period switch until changed.
   const [tFrom, setTFrom] = useState(from);
   const [tTo, setTTo] = useState(to);
@@ -35,7 +38,7 @@ export function GamingManagerDashboard({ orgId }: { orgId: string }) {
 
   // People who call but do not have the caller role (an admin or the calling manager) are shown by name too.
   const listed = new Set(allCallers.map((c) => c.id));
-  const extraIds = scope || !allCallers.length ? [] : [...new Set([...(tableNow.data ?? []), ...(talk.data ?? [])].map((r) => r.agent_id))].filter((id) => id && !listed.has(id)).sort();
+  const extraIds = scope || !allCallers.length ? [] : [...new Set([...(tableNow.data ?? []), ...(talk.data ?? []), ...(now.data ?? [])].map((r) => r.agent_id))].filter((id) => id && !listed.has(id)).sort();
   const extra = useQuery({
     queryKey: ["gaming-other-callers", orgId, extraIds.join(",")],
     queryFn: async () => {
@@ -46,6 +49,9 @@ export function GamingManagerDashboard({ orgId }: { orgId: string }) {
     placeholderData: (prev) => prev,
   });
   const people = [...callers, ...(extraIds.length ? extra.data ?? [] : [])];
+
+  const calledNow = new Set((now.data ?? []).map((r) => r.agent_id));
+  const graphPeople = people.filter((c) => c.active || calledNow.has(c.id) || c.id === graphOf).sort((a, b) => a.name.localeCompare(b.name));
 
   const rows = people
     .map((c) => ({ ...c, ...sumOutcomes((tableNow.data ?? []).filter((r) => r.agent_id === c.id)), ...talkOf((id) => id === c.id) }))
@@ -70,7 +76,15 @@ export function GamingManagerDashboard({ orgId }: { orgId: string }) {
         <StatCard label="Activated" value={t.activated} prev={p?.activated} versus={versus} icon={BadgeCheck} />
       </div>
 
-      <VolumeCard period={period} from={from} to={to} buckets={buckets.data ?? []} />
+      <VolumeCard period={period} from={from} to={to} buckets={buckets.data ?? []} action={
+        <Select value={graphOf} onValueChange={setGraphOf}>
+          <SelectTrigger className="h-9 w-44" aria-label="Caller"><SelectValue /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">All callers</SelectItem>
+            {graphPeople.map((c) => <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>)}
+          </SelectContent>
+        </Select>
+      } />
 
       <div className="order-2 md:order-none">
       <TableCard title="Callers" action={
