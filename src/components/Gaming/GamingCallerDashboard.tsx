@@ -52,13 +52,13 @@ export function GamingCallerDashboard({ orgId }: { orgId: string }) {
   const left = DAILY_TARGETS.calls - t.total;
 
   return (
-    <div className="space-y-4">
+    <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-xl font-semibold text-foreground">Hello{me ? `, ${me.name.split(" ")[0]}` : ""}</h1>
         <PeriodSwitch value={period} onChange={setPeriod} />
       </div>
 
-      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+      <div className="order-1 grid grid-cols-2 gap-3 md:order-none xl:grid-cols-4">
         <StatCard label="Calls" value={t.total} prev={p?.total} versus={versus} icon={Phone}
           hint={period === "today" ? (left > 0 ? `Target ${DAILY_TARGETS.calls}: ${left} to go` : `Target ${DAILY_TARGETS.calls} met`) : undefined} />
         <StatCard label="Connected" value={t.connected} prev={p?.connected} versus={versus} icon={PhoneCall} hint={`${connectRate(t.connected, t.total)} of calls`} />
@@ -66,7 +66,9 @@ export function GamingCallerDashboard({ orgId }: { orgId: string }) {
         <StatCard label="Activated" value={t.activated} prev={p?.activated} versus={versus} icon={BadgeCheck} />
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-2">
+      <VolumeCard period={period} from={from} to={to} buckets={buckets.data ?? []} />
+
+      <div className="order-2 grid gap-4 md:order-none lg:grid-cols-2">
         {showAttendance && (
           <Card className="rounded-xl p-4 shadow-sm">
             <h2 className="text-sm font-semibold text-foreground">Your hours today</h2>
@@ -94,8 +96,6 @@ export function GamingCallerDashboard({ orgId }: { orgId: string }) {
           )}
         </Card>
       </div>
-
-      <VolumeCard period={period} from={from} to={to} buckets={buckets.data ?? []} />
 
     </div>
   );

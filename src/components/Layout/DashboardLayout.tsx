@@ -70,6 +70,7 @@ import { useTotalUnreadCount } from "@/hooks/useConversations";
 import { IEDUP_ORG_ID } from "@/hooks/useIsIedup";
 import { FERVENT_ORG_ID } from "@/hooks/useIsFervent";
 import { GAMING_ORG_ID } from "@/components/Gaming/gamingStats";
+import { ReportsMenu } from "@/components/Gaming/ReportsMenu";
 
 interface DashboardLayoutProps {
   children: ReactNode;
@@ -259,7 +260,7 @@ function DashboardLayout({ children }: DashboardLayoutProps) {
                     <LayoutDashboard size={16} className="shrink-0 text-sidebar-muted" />
                     <span>Dashboard</span>
                   </MenuLink>
-                  {!isGaming && (
+                  {isGaming ? <ReportsMenu onNavigate={() => setSidebarOpen(false)} /> : (
                     <MenuLink
                       to="/reports"
                       className="flex items-center gap-2 px-2 py-1.5 rounded-md text-sm text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-primary transition-colors"
@@ -417,6 +418,8 @@ function DashboardLayout({ children }: DashboardLayoutProps) {
                   <span>Dashboard</span>
                 </MenuLink>
               )}
+
+              {isGaming && <ReportsMenu onNavigate={() => setSidebarOpen(false)} />}
 
               <MenuLink
                 to="/calendar"

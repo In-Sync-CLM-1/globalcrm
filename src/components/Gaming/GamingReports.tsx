@@ -3,10 +3,7 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "react-router-dom";
 import { addDays, format, parseISO } from "date-fns";
-import {
-  ArrowLeft, CalendarDays, ChevronRight, Database, Download, FileText, Headphones, Layers, ListChecks, PhoneMissed, Trophy,
-  type LucideIcon,
-} from "lucide-react";
+import { ArrowLeft, ChevronRight, Download } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import DashboardLayout from "@/components/Layout/DashboardLayout";
 import { Button } from "@/components/ui/button";
@@ -14,12 +11,10 @@ import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHeader, TableRow } from "@/components/ui/table";
-import { useDialixaStatus } from "@/hooks/useDialixa";
 import { useFeatureAccess } from "@/hooks/useFeatureAccess";
 import { useGamingAccess } from "@/hooks/useGamingAccess";
 import { useNotification } from "@/hooks/useNotification";
 import { useUrlState } from "@/hooks/useUrlState";
-import { useUserRole } from "@/hooks/useUserRole";
 import { useViewerScope } from "@/hooks/useViewerScope";
 import { exportToCSV, type ExportColumn } from "@/utils/exportUtils";
 import { CallerDayReport, type DayAttendance } from "./CallerDayReport";
@@ -32,6 +27,7 @@ import {
   pct, sumOutcomes, useCallersWithHistory, useDayOutcomes, useDayStats, useDispositionCatalog,
   type CallerWithHistory,
 } from "./gamingStats";
+import { useShownReports } from "./reportList";
 
 const PAGE = 25;
 const CATEGORY_TONE: Record<string, Tone> = { positive: "good", follow_up: "warn", negative: "bad", neutral: "neutral" };
@@ -47,22 +43,6 @@ interface Ctx {
   agent: string | null;
   manager: boolean; canExport: boolean; callers: CallerWithHistory[];
 }
-
-interface ReportDef {
-  key: string; group: "Call reports" | "Caller reports" | "Outcome reports"; title: string; about: string; icon: LucideIcon;
-  who?: "manager" | "caller"; dates?: boolean; callerFilter?: boolean;
-}
-
-const REPORTS: ReportDef[] = [
-  { key: "calls", group: "Call reports", title: "Call detail", about: "Every call, with its outcome", icon: FileText, dates: true, callerFilter: true },
-  { key: "not-connected", group: "Call reports", title: "Not-connected calls", about: "Calls that did not reach the contact", icon: PhoneMissed, dates: true, callerFilter: true },
-  { key: "dialixa", group: "Call reports", title: "Dialuno calls and talk time", about: "Calls as Dialuno recorded them", icon: Headphones, who: "manager", dates: true },
-  { key: "day-wise", group: "Caller reports", title: "Day-wise calling", about: "Each caller, day by day", icon: CalendarDays },
-  { key: "team", group: "Caller reports", title: "Team ranking", about: "Calls by caller in the dates chosen", icon: Trophy, who: "caller", dates: true },
-  { key: "dispositions", group: "Outcome reports", title: "Disposition report", about: "Callers against outcomes, with totals", icon: ListChecks, dates: true, callerFilter: true },
-  { key: "uploads", group: "Outcome reports", title: "Database by upload", about: "Each upload's contacts by their latest outcome", icon: Database, who: "manager", dates: true, callerFilter: true },
-  { key: "stages", group: "Outcome reports", title: "Leads by stage", about: "Where the contacts stand now", icon: Layers },
-];
 
 function ExportButton({ rows, columns, name, show, disabled }: { rows: () => Promise<Record<string, unknown>[]> | Record<string, unknown>[]; columns: ExportColumn[]; name: string; show: boolean; disabled?: boolean }) {
   const notify = useNotification();
@@ -545,35 +525,6 @@ function StagesReport({ c }: { c: Ctx }) {
 /* ------------------------------------------------------------------ the page */
 
 /** Ajimos Reports: cards that each open one report. Callers see only their own figures. */
-/** The reports this person may open: managers and callers see different ones. */
-function useShownReports() {
-  const { isAdmin, isSuperAdmin, isSalesManager, isViewer, loading } = useUserRole();
-  const { data: dialixa } = useDialixaStatus();
-  const manager = isAdmin || isSuperAdmin || isSalesManager || isViewer;
-  // A Dashboard viewer gets the team reports, but not the Dialuno report (it is organisation-wide).
-  const shown = REPORTS.filter((r) => (!r.who || (r.who === "manager") === manager)
-    && (r.key !== "dialixa" || (!!dialixa?.reports && !isViewer)));
-  return { shown, manager, loading };
-}
-
-/** One-click buttons on the Ajimos dashboard, each opening one report. */
-export function DashboardReportButtons() {
-  const { shown, loading } = useShownReports();
-  if (loading || !shown.length) return null;
-  return (
-    <Card className="rounded-xl p-4 shadow-sm">
-      <p className="mb-3 text-sm font-semibold text-foreground">Reports</p>
-      <div className="flex flex-wrap gap-2">
-        {shown.map((r) => (
-          <Button key={r.key} asChild variant="outline" size="sm" className="gap-2">
-            <Link to={`/reports?report=${r.key}`}><r.icon className="h-4 w-4 text-primary" />{r.title}</Link>
-          </Button>
-        ))}
-      </div>
-    </Card>
-  );
-}
-
 export default function GamingReports({ orgId }: { orgId: string }) {
   const { shown, manager, loading } = useShownReports();
   const navigate = useNavigate();

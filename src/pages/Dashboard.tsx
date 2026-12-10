@@ -29,7 +29,6 @@ const CompactDashboard = lazy(() => import("@/components/Dashboard/CompactDashbo
 const SDRDashboard = lazy(() => import("@/components/Dashboard/SDRDashboard").then((m) => ({ default: m.SDRDashboard })));
 const GamingManagerDashboard = lazy(() => import("@/components/Gaming/GamingManagerDashboard").then((m) => ({ default: m.GamingManagerDashboard })));
 const GamingCallerDashboard = lazy(() => import("@/components/Gaming/GamingCallerDashboard").then((m) => ({ default: m.GamingCallerDashboard })));
-const DashboardReportButtons = lazy(() => import("@/components/Gaming/GamingReports").then((m) => ({ default: m.DashboardReportButtons })));
 const ViewerDashboard = lazy(() => import("@/components/Viewer/ViewerDashboard").then((m) => ({ default: m.ViewerDashboard })));
 const IedupDashboard = lazy(() => import("@/pages/IedupDashboard"));
 const FerventDashboard = lazy(() => import("@/pages/FerventDashboard"));
@@ -235,7 +234,6 @@ export default function Dashboard() {
       <DashboardLayout>
         {effectiveOrgId === GAMING_ORG_ID ? (
           <div className="space-y-6">
-            <Suspense fallback={null}><DashboardReportButtons /></Suspense>
             <Suspense fallback={<LoadingState message="Loading dashboard..." />}><GamingManagerDashboard orgId={effectiveOrgId} /></Suspense>
           </div>
         ) : (
@@ -267,7 +265,6 @@ export default function Dashboard() {
     return (
       <DashboardLayout>
         <div className="space-y-6">
-          <Suspense fallback={null}><DashboardReportButtons /></Suspense>
           {isAdmin || isSuperAdmin || isSalesManager ? (
             <Suspense fallback={<LoadingState message="Loading dashboard..." />}><GamingManagerDashboard orgId={effectiveOrgId} /></Suspense>
           ) : (

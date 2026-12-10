@@ -1,6 +1,8 @@
 import { DUBAI } from "@/lib/orgTimeZone";
 import { useViewerScope } from "@/hooks/useViewerScope";
 import { useEffect, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { supabase } from "@/integrations/supabase/client";
 import { Input } from "@/components/ui/input";
 import { BadgeCheck, Phone, PhoneCall, Star, UserCheck } from "lucide-react";
 import { Table, TableBody, TableCell, TableHeader, TableRow } from "@/components/ui/table";
@@ -31,22 +33,36 @@ export function GamingManagerDashboard({ orgId }: { orgId: string }) {
   const t = sumOutcomes(now.data ?? []);
   const p = before.data ? sumOutcomes(before.data) : undefined;
 
-  const rows = callers
+  // People who call but do not have the caller role (an admin or the calling manager) are shown by name too.
+  const listed = new Set(allCallers.map((c) => c.id));
+  const extraIds = scope || !allCallers.length ? [] : [...new Set([...(tableNow.data ?? []), ...(talk.data ?? [])].map((r) => r.agent_id))].filter((id) => id && !listed.has(id)).sort();
+  const extra = useQuery({
+    queryKey: ["gaming-other-callers", orgId, extraIds.join(",")],
+    queryFn: async () => {
+      const { data } = await supabase.from("profiles").select("id, first_name, last_name").eq("org_id", orgId).in("id", extraIds);
+      return (data ?? []).map((p) => ({ id: p.id, active: false, name: [p.first_name, p.last_name].filter(Boolean).join(" ") || "Unnamed" }));
+    },
+    enabled: extraIds.length > 0,
+    placeholderData: (prev) => prev,
+  });
+  const people = [...callers, ...(extraIds.length ? extra.data ?? [] : [])];
+
+  const rows = people
     .map((c) => ({ ...c, ...sumOutcomes((tableNow.data ?? []).filter((r) => r.agent_id === c.id)), ...talkOf((id) => id === c.id) }))
     .filter((c) => c.active || c.total > 0 || c.talk > 0)
     .sort((a, b) => b.total - a.total || a.name.localeCompare(b.name));
-  // Outcomes saved by someone who is not a caller (the manager or an admin), so the table adds up to the figures above.
-  const known = new Set(callers.map((c) => c.id));
+  // Anyone who could not be named, so the table adds up to the figures above.
+  const known = new Set(people.map((c) => c.id));
   const others = { ...sumOutcomes((tableNow.data ?? []).filter((r) => !known.has(r.agent_id))), ...talkOf((id) => !known.has(id)) };
 
   return (
-    <div className="space-y-4">
+    <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-xl font-semibold text-foreground">Overview</h1>
         <PeriodSwitch value={period} onChange={setPeriod} />
       </div>
 
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
+      <div className="order-1 grid grid-cols-2 gap-3 md:order-none md:grid-cols-3 xl:grid-cols-5">
         <StatCard label="Total calls" value={t.total} prev={p?.total} versus={versus} icon={Phone} />
         <StatCard label="Connected" value={t.connected} prev={p?.connected} versus={versus} icon={PhoneCall} hint={`${connectRate(t.connected, t.total)} of calls`} />
         <StatCard label="Interested" value={t.interested} prev={p?.interested} versus={versus} icon={Star} />
@@ -56,6 +72,7 @@ export function GamingManagerDashboard({ orgId }: { orgId: string }) {
 
       <VolumeCard period={period} from={from} to={to} buckets={buckets.data ?? []} />
 
+      <div className="order-2 md:order-none">
       <TableCard title="Callers" action={
         <div className="flex flex-wrap items-center gap-2 text-sm">
           <span className="text-muted-foreground">From</span>
@@ -96,6 +113,7 @@ export function GamingManagerDashboard({ orgId }: { orgId: string }) {
           </TableBody>
         </Table>
       </TableCard>
+      </div>
     </div>
   );
 }
