@@ -3,6 +3,7 @@ import { Toaster } from "@/components/ui/toaster";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
+import { NotForAjimos } from "@/components/Gaming/attendance/NotForAjimos";
 import { Loader2 } from "lucide-react";
 import { AuthProvider, useAuth } from "@/contexts/AuthProvider";
 import { OrgContextProvider } from "@/contexts/OrgContextProvider";
@@ -263,7 +264,7 @@ const App = () => (
           } />
           <Route path="/attendance" element={
             <ProtectedRoute>
-              <Attendance />
+              <NotForAjimos><Attendance /></NotForAjimos>
             </ProtectedRoute>
           } />
 
@@ -275,7 +276,7 @@ const App = () => (
 
           <Route path="/hr-approvals" element={
             <ProtectedRoute requiredRole="admin">
-              <HRApprovals />
+              <NotForAjimos><HRApprovals /></NotForAjimos>
             </ProtectedRoute>
           } />
 
