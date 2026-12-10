@@ -1196,7 +1196,7 @@ export default function PipelineBoard() {
                 Upload Contacts
               </Button>
             )}
-            {canAutocall && <AutocallButton filterText={autocallFilter} filterKey={urlFilters} count={countForCaller} ids={idsForCaller} />}
+            {canAutocall && <AutocallButton callerId={urlFilters.assignedTo || undefined} filterText={autocallFilter} filterKey={urlFilters} count={countForCaller} ids={idsForCaller} />}
             {gaming.isGaming ? <QuickCallButton /> : <QuickDial />}
           </div>
         </div>
