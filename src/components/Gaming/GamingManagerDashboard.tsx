@@ -83,7 +83,7 @@ export function GamingManagerDashboard({ orgId }: { orgId: string }) {
       }>
         <Table>
           <TableHeader>
-            <TableRow className="hover:bg-transparent"><TH>Caller</TH><TH right>Calls</TH><TH right>Connected</TH><TH right>Registered</TH><TH right>Activated</TH><TH right>Talk time</TH><TH right>Clean calls</TH><TH right>Clean time</TH></TableRow>
+            <TableRow className="hover:bg-transparent"><TH>Caller</TH><TH right>Calls</TH><TH right>Connected</TH><TH right>Interested</TH><TH right>Registered</TH><TH right>Activated</TH><TH right>Talk time</TH><TH right>Clean calls</TH><TH right>Clean time</TH></TableRow>
           </TableHeader>
           <TableBody>
             {rows.map((c) => (
@@ -91,6 +91,7 @@ export function GamingManagerDashboard({ orgId }: { orgId: string }) {
                 <TableCell className={CELL}><Person name={c.name} /></TableCell>
                 <TableCell className={NUM}><Fig v={c.total} bold /></TableCell>
                 <TableCell className={NUM}>{c.total ? connectRate(c.connected, c.total) : <Fig v={0} />}</TableCell>
+                <TableCell className={NUM}><Fig v={c.interested} /></TableCell>
                 <TableCell className={NUM}><Fig v={c.registered} /></TableCell>
                 <TableCell className={NUM}><Fig v={c.activated} /></TableCell>
                 <TableCell className={NUM}>{fmtTalk(c.talk)}</TableCell>
@@ -103,6 +104,7 @@ export function GamingManagerDashboard({ orgId }: { orgId: string }) {
                 <TableCell className={CELL}><Person name="Others" /></TableCell>
                 <TableCell className={NUM}><Fig v={others.total} bold /></TableCell>
                 <TableCell className={NUM}>{connectRate(others.connected, others.total)}</TableCell>
+                <TableCell className={NUM}><Fig v={others.interested} /></TableCell>
                 <TableCell className={NUM}><Fig v={others.registered} /></TableCell>
                 <TableCell className={NUM}><Fig v={others.activated} /></TableCell>
                 <TableCell className={NUM}>{fmtTalk(others.talk)}</TableCell>
