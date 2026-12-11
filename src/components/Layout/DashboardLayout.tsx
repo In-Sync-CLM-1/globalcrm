@@ -844,7 +844,8 @@ function DashboardLayout({ children }: DashboardLayoutProps) {
               </>
               )}
 
-              {!isViewer && <WorksyncLaunchButton onNavigate={() => setSidebarOpen(false)} />}
+              {/* Ajimos callers have no Work-Sync access (owner, 2026-12-11). */}
+              {!isViewer && (!isGaming || isManager) && <WorksyncLaunchButton onNavigate={() => setSidebarOpen(false)} />}
             </nav>
 
             {/* Sign out - Compact */}
