@@ -56,6 +56,18 @@ export function useAttendanceDays(from: string, to: string, userId: string | nul
   });
 }
 
+/** A day with the time spent in each status, for the Attendance report. */
+export type StatusDay = Pick<AttendanceDay, "user_id" | "date" | "sign_in_time" | "sign_out_time" | "break_secs" | "counted_secs" | "result" | "regularized" | "no_sign_off" | "has_hours">
+  & { online_secs: number; manual_secs: number; meeting_secs: number };
+export function useStatusDays(from: string, to: string, enabled: boolean) {
+  return useQuery({
+    queryKey: ["ajimos-attendance", "by-status", from, to],
+    queryFn: () => call<StatusDay[]>("ajimos_attendance_by_status", { _from: from, _to: to }),
+    enabled,
+    refetchInterval: 60_000,
+  });
+}
+
 export interface TeamAttendance {
   people: { user_id: string; name: string; day: AttendanceDay | null }[];
   requests: { id: string; name: string; date: string; reason: string; asked_at: string; day: AttendanceDay | null }[];
@@ -129,7 +141,7 @@ export const fmtWorked = (secs: number) => `${Math.floor(secs / 3600)}h ${String
 export const fmtTime = (iso: string | null | undefined) =>
   iso ? new Date(iso).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: DUBAI }) : "—";
 
-export const resultText = (d: AttendanceDay) =>
+export const resultText = (d: Pick<AttendanceDay, "result" | "regularized" | "no_sign_off">) =>
   d.result === "in_progress" ? "In progress"
     : d.result === "present" ? (d.regularized ? "Present (regularized)" : "Present")
       : d.result === "half_day" ? "Half day"
