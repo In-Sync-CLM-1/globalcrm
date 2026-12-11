@@ -52,7 +52,7 @@ import { Label } from "@/components/ui/label";
 import { useDialixaStatus } from "@/hooks/useDialixa";
 import { useUserRole } from "@/hooks/useUserRole";
 import { DialixaCall } from "@/components/Dialuno/DialixaCall";
-import { AutocallButton } from "@/components/Gaming/autocall/AutocallButton";
+import { AutocallButton, RunningAutocallsButton } from "@/components/Gaming/autocall/AutocallButton";
 import { PhoneAppBar } from "@/components/PhoneApp/PhoneAppBar";
 import { PhoneCallDialog, type PhoneCallTarget } from "@/components/PhoneApp/PhoneCallDialog";
 interface PipelineStage {
@@ -1196,6 +1196,7 @@ export default function PipelineBoard() {
                 Upload Contacts
               </Button>
             )}
+            {canAutocall && <RunningAutocallsButton filter={{ filterText: autocallFilter, filterKey: urlFilters, count: countForCaller, ids: idsForCaller }} />}
             {canAutocall && <AutocallButton callerId={urlFilters.assignedTo || undefined} filterText={autocallFilter} filterKey={urlFilters} count={countForCaller} ids={idsForCaller} />}
             {gaming.isGaming ? <QuickCallButton /> : <QuickDial />}
           </div>

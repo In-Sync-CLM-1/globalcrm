@@ -9,6 +9,7 @@ import { BadgeCheck, Phone, PhoneCall, Star, UserCheck } from "lucide-react";
 import { Table, TableBody, TableCell, TableHeader, TableRow } from "@/components/ui/table";
 import { CELL, Fig, NUM, Person, ROW, TH, TableCard } from "./GamingTable";
 import { fmtTalk, sumOutcomes, useCallerTalk, useCallersWithHistory, useDayOutcomes, useVolumeBuckets } from "./gamingStats";
+import { RunningAutocallsButton } from "./autocall/AutocallButton";
 import { PeriodSwitch, StatCard, VolumeCard, connectRate, usePeriod } from "./simpleDashboard";
 
 /** Ajimos calling manager and admins: one row of figures, one chart, one table. The detail is under Reports. */
@@ -65,7 +66,10 @@ export function GamingManagerDashboard({ orgId }: { orgId: string }) {
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-xl font-semibold text-foreground">Overview</h1>
-        <PeriodSwitch value={period} onChange={setPeriod} />
+        <div className="flex flex-wrap items-center gap-2">
+          {!scope && <RunningAutocallsButton />}
+          <PeriodSwitch value={period} onChange={setPeriod} />
+        </div>
       </div>
 
       <div className="order-1 grid grid-cols-2 gap-3 md:order-none md:grid-cols-3 xl:grid-cols-5">
