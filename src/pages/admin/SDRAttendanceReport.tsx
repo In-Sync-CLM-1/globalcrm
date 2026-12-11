@@ -13,6 +13,8 @@ import { useOrgContext } from "@/hooks/useOrgContext";
 import { DUBAI } from "@/lib/orgTimeZone";
 import { useGamingAccess } from "@/hooks/useGamingAccess";
 import { useUrlState } from "@/hooks/useUrlState";
+import { dubaiDay, useStatusDays, useTeamAttendance } from "@/components/Gaming/attendance/ajimosAttendance";
+import { StatusAttendanceTable, type ReportDay } from "@/components/Gaming/attendance/StatusAttendanceTable";
 
 type Profile = { id: string; first_name: string | null; last_name: string | null; email: string | null; designation_id: string | null };
 type Designation = { id: string; name: string };
@@ -88,7 +90,7 @@ export default function SDRAttendanceReport() {
     enabled: !!effectiveOrgId,
   });
 
-  const { data: profiles = [], isLoading: profilesLoading } = useQuery({
+  const { data: allProfiles = [], isLoading: profilesLoading } = useQuery({
     queryKey: ["sdr-profiles", effectiveOrgId, designationFilter],
     queryFn: async () => {
       // Only expect attendance from people who are active members of THIS org.
@@ -120,6 +122,15 @@ export default function SDRAttendanceReport() {
     },
     enabled: !!effectiveOrgId && (designationFilter === "ALL" || designations.length > 0),
   });
+
+  // Ajimos: only the people who must sign in, and the time they spent in each status.
+  const team = useTeamAttendance(isGaming);
+  const statusDays = useStatusDays(startStr, endStr, isGaming);
+  const profiles = useMemo(() => {
+    if (!isGaming || !team.data) return allProfiles;
+    const must = new Set(team.data.people.map((p) => p.user_id));
+    return allProfiles.filter((p) => must.has(p.id));
+  }, [allProfiles, isGaming, team.data]);
 
   const userIds = useMemo(() => profiles.map((p) => p.id), [profiles]);
 
@@ -155,7 +166,8 @@ export default function SDRAttendanceReport() {
       if (error) throw error;
       return data as LeaveRow[];
     },
-    enabled: !!effectiveOrgId && userIds.length > 0,
+    // Ajimos: leave is not shown for now (owner, 11 Dec 2026).
+    enabled: !isGaming && !!effectiveOrgId && userIds.length > 0,
   });
 
   const { data: holidays = [] } = useQuery({
@@ -207,6 +219,12 @@ export default function SDRAttendanceReport() {
   function cellStatus(userId: string, d: Date, joiningDate: Date | null): { status: CellStatus; detail?: string; row?: AttendanceRow } {
     const iso = format(d, "yyyy-MM-dd");
     const dayInfo = classifyDay(d, holidaySet);
+    if (isGaming) {
+      // A day worked on a weekly off counts; today is Absent only once they have signed off short of 8 hours.
+      const own = attendanceMap.get(userId)?.get(iso);
+      if (own?.status === "present") return { status: "present", row: own };
+      if (iso === dubaiDay(today) && dayInfo.kind === "working" && !own?.sign_out_time) return { status: "future" };
+    }
     if (dayInfo.kind === "holiday") return { status: "holiday", detail: holidayName(iso) };
     if (dayInfo.kind === "weekly_off") return { status: "weekly_off", detail: dayInfo.label };
     // Working day
@@ -261,6 +279,22 @@ export default function SDRAttendanceReport() {
     return { profile: p, present, halfDay, leave, absent, working, hours };
   });
 
+  const reportDays: ReportDay[] = [];
+  if (isGaming) {
+    // Days before counted hours began (11 Dec 2026) show their result, not hours.
+    const recs = new Map((statusDays.data ?? []).map((r) => [`${r.user_id} ${r.date}`, r.has_hours ? r : { ...r, counted_secs: 0 }]));
+    const todayIso = dubaiDay(today);
+    profiles.forEach((p) => {
+      const joined = firstAttendance[p.id];
+      days.forEach((d) => {
+        const date = format(d, "yyyy-MM-dd");
+        const rec = recs.get(`${p.id} ${date}`);
+        const off = classifyDay(d, holidaySet).kind !== "working";
+        if (rec || (!off && date <= todayIso && (!joined || date >= joined))) reportDays.push({ userId: p.id, name: nameOf(p), date, off, today: date === todayIso, rec });
+      });
+    });
+  }
+
   function downloadCSV() {
     const header = ["Employee", "Email", "Date", "Day", "Day Type", "Status", "Detail", isGaming ? "Sign In (Dubai)" : "Sign In (IST)", isGaming ? "Sign Out (Dubai)" : "Sign Out (IST)", "Hours"];
     const rows: string[][] = [header];
@@ -285,7 +319,7 @@ export default function SDRAttendanceReport() {
       });
       rows.push([nameOf(p), p.email || "", "TOTAL", "", "", "", "", "", "", ""]);
       const s = summary.find((x) => x.profile.id === p.id)!;
-      rows.push([`  Working Days`, `${s.working}`, `Present`, `${s.present}`, `Half Day`, `${s.halfDay}`, `Leave`, `${s.leave}`, `Absent`, `${s.absent}`]);
+      rows.push([`  Working Days`, `${s.working}`, `Present`, `${s.present}`, `Half Day`, `${s.halfDay}`, ...(isGaming ? [] : [`Leave`, `${s.leave}`]), `Absent`, `${s.absent}`]);
       rows.push([`  Hours Logged`, `${s.hours.toFixed(2)}`, "", "", "", "", "", "", "", ""]);
       rows.push(["", "", "", "", "", "", "", "", "", ""]);
     });
@@ -327,7 +361,7 @@ export default function SDRAttendanceReport() {
         <div className="flex items-center justify-between flex-wrap gap-3">
           <div>
             <h1 className="text-3xl font-bold">{isGaming ? "Attendance Report" : "SDR Attendance Report"}</h1>
-            <p className="text-muted-foreground">Monthly attendance, approved leaves & working-day breakdown</p>
+            <p className="text-muted-foreground">{isGaming ? "Monthly attendance and working-day breakdown" : "Monthly attendance, approved leaves & working-day breakdown"}</p>
           </div>
           <div className="flex items-center gap-2">
             <Button variant="outline" size="icon" onClick={() => setMonthStart(subMonths(monthStart, 1))}>
@@ -355,7 +389,7 @@ export default function SDRAttendanceReport() {
         </div>
 
         {/* Summary cards */}
-        <div className="grid gap-4 md:grid-cols-4">
+        <div className={`grid gap-4 ${isGaming ? "md:grid-cols-3" : "md:grid-cols-4"}`}>
           <Card>
             <CardHeader className="pb-2">
               <CardDescription>Employees</CardDescription>
@@ -370,12 +404,12 @@ export default function SDRAttendanceReport() {
               <CardTitle className="text-2xl text-green-700">{summary.reduce((a, s) => a + s.present, 0)}</CardTitle>
             </CardHeader>
           </Card>
-          <Card>
+          {!isGaming && <Card>
             <CardHeader className="pb-2">
               <CardDescription>Approved Leave-Days</CardDescription>
               <CardTitle className="text-2xl text-blue-700">{summary.reduce((a, s) => a + s.leave, 0)}</CardTitle>
             </CardHeader>
-          </Card>
+          </Card>}
           <Card>
             <CardHeader className="pb-2">
               <CardDescription>Absent-Days</CardDescription>
@@ -386,7 +420,7 @@ export default function SDRAttendanceReport() {
 
         {/* Legend */}
         <div className="flex flex-wrap items-center gap-3 text-xs">
-          {(["present", "half_day", "leave", "absent", "weekly_off", "holiday"] as CellStatus[]).map((k) => (
+          {(["present", "half_day", "leave", "absent", "weekly_off", "holiday"] as CellStatus[]).filter((k) => !isGaming || k !== "leave").map((k) => (
             <div key={k} className="flex items-center gap-1">
               <span className={`inline-flex items-center justify-center w-6 h-6 border rounded text-[10px] font-bold ${cellColor[k]}`}>{cellChar[k]}</span>
               <span className="capitalize">{k.replace("_", " ")}</span>
@@ -419,7 +453,7 @@ export default function SDRAttendanceReport() {
                         );
                       })}
                       <th className="px-2 py-1 text-center bg-muted">P</th>
-                      <th className="px-2 py-1 text-center bg-muted">L</th>
+                      {!isGaming && <th className="px-2 py-1 text-center bg-muted">L</th>}
                       <th className="px-2 py-1 text-center bg-muted">A</th>
                       <th className="px-2 py-1 text-center bg-muted">Hrs</th>
                     </tr>
@@ -460,7 +494,7 @@ export default function SDRAttendanceReport() {
                             );
                           })}
                           <td className="px-2 py-1 text-center font-semibold text-green-700">{s.present}</td>
-                          <td className="px-2 py-1 text-center font-semibold text-blue-700">{s.leave}</td>
+                          {!isGaming && <td className="px-2 py-1 text-center font-semibold text-blue-700">{s.leave}</td>}
                           <td className="px-2 py-1 text-center font-semibold text-red-700">{s.absent}</td>
                           <td className="px-2 py-1 text-center font-semibold">{s.hours.toFixed(1)}</td>
                         </tr>
@@ -473,8 +507,13 @@ export default function SDRAttendanceReport() {
           </TooltipProvider>
         )}
 
+        {isGaming && (
+          <StatusAttendanceTable days={reportDays} monthKey={format(monthStart, "yyyy-MM")} monthLabel={monthLabel}
+            loading={statusDays.isLoading || profilesLoading || team.isLoading} failed={statusDays.isError || team.isError} />
+        )}
+
         {/* Approved leaves detail */}
-        <Card>
+        {!isGaming && <Card>
           <CardHeader>
             <CardTitle className="text-lg">Approved Leaves This Month</CardTitle>
             <CardDescription>From the leave_applications table — status = approved</CardDescription>
@@ -499,7 +538,7 @@ export default function SDRAttendanceReport() {
               </div>
             )}
           </CardContent>
-        </Card>
+        </Card>}
       </div>
     </DashboardLayout>
   );
