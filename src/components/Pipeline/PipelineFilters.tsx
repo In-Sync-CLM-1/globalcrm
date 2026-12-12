@@ -235,7 +235,7 @@ export function PipelineFilters({
                 className="h-8 text-xs"
               />
             )}
-{!gaming.isGaming && (
+{!gaming.isGaming && !industries && (
               <Select
                 value={filters.emailOutreachStatus}
                 onValueChange={(v) => handleChange("emailOutreachStatus", v === "all" ? "" : v)}

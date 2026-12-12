@@ -493,6 +493,8 @@ export default function PipelineBoard() {
   const showCategory = categories.length > 0;
   // Redefine (RMPL): Industry / Segment filter in place of Targeted Product and WhatsApp Outreach. Off for every other organisation.
   const industryFilter = usePipelineIndustryFilter(effectiveOrgId);
+  // Redefine (RMPL): no Email / WhatsApp Outreach filter, columns or card tags (owner, 2026-12-12).
+  const hideOutreach = industryFilter.enabled;
   const manualOutcome = useManualOutcomeAccess();
   // In-Sync Phone app: Call buttons dial on the caller's own phone (organisations that have it switched on).
   const { data: phoneApp } = usePhoneAppStatus();
@@ -1307,6 +1309,7 @@ export default function PipelineBoard() {
                            </div>
                          )}
                           {(() => {
+                            if (hideOutreach) return null;
                             const eo = parseEmailOutreach(contact.source);
                             const ws = contact.whatsapp_outreach_status;
                             const wsStyle = ws ? WHATSAPP_OUTREACH_STATUS_STYLE[ws] : null;
@@ -1523,8 +1526,8 @@ export default function PipelineBoard() {
                       <TableHead className="py-2 text-xs h-8">Assigned To</TableHead>
                       <TableHead className="py-2 text-xs h-8">Latest Disposition</TableHead>
                       {gaming.isGaming && <TableHead className="py-2 text-xs h-8">Sub-disposition</TableHead>}
-                      {!gaming.isGaming && <TableHead className="py-2 text-xs h-8">Email Outreach</TableHead>}
-                      {!gaming.isGaming && <TableHead className="py-2 text-xs h-8">WhatsApp Outreach</TableHead>}
+                      {!gaming.isGaming && !hideOutreach && <TableHead className="py-2 text-xs h-8">Email Outreach</TableHead>}
+                      {!gaming.isGaming && !hideOutreach && <TableHead className="py-2 text-xs h-8">WhatsApp Outreach</TableHead>}
                       <TableHead className="py-2 text-xs h-8">Stage</TableHead>
                       <TableHead className="py-2 text-xs h-8">Updated</TableHead>
                       <TableHead className="py-2 text-xs h-8 w-20">Actions</TableHead>
@@ -1675,7 +1678,7 @@ export default function PipelineBoard() {
                             </TableCell>
                             )
                           ) : (
-                            <>
+                            hideOutreach ? null : <>
                           <TableCell onClick={() => navigate(`/contacts/${contact.id}`)} className="py-1.5 cursor-pointer">
                             {(() => {
                               const eo = parseEmailOutreach(contact.source);
