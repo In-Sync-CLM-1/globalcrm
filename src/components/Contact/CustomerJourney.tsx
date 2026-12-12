@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useNotification } from "@/hooks/useNotification";
-import { Phone, Mail, Calendar, FileText, CheckCircle2, Clock, Video, MailOpen, RefreshCw, MessageSquare, Send, CheckCheck, XCircle, AlertTriangle, Eye, MousePointerClick } from "lucide-react";
+import { Phone, Mail, Calendar, FileText, CheckCircle2, Clock, Video, MailOpen, RefreshCw, MessageSquare, Send, CheckCheck, XCircle, AlertTriangle, Eye, MousePointerClick, ArrowRight, Pencil } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -79,21 +79,41 @@ interface WhatsAppMessage {
   } | null;
 }
 
+interface StageChange {
+  id: string;
+  moved_at: string;
+  from_stage: string | null;
+  to_stage: string | null;
+  days_in_previous_stage: number | null;
+  moved_by_name: string | null;
+}
+
+interface ContactChange {
+  id: string;
+  occurred_at: string;
+  actor_name: string | null;
+  changes: Array<{ label: string; old: string | null; new: string | null }>;
+}
+
 interface TimelineItem {
   id: string;
-  type: 'activity' | 'email' | 'whatsapp';
+  type: 'activity' | 'email' | 'whatsapp' | 'stage' | 'change';
   timestamp: string;
   activity?: Activity;
   email?: EmailConversation;
   whatsapp?: WhatsAppMessage;
+  stage?: StageChange;
+  change?: ContactChange;
 }
 
 interface CustomerJourneyProps {
   contactId: string;
+  // Changes when the contact is saved, so edits show up without a reload.
+  refreshKey?: string | null;
   onResendWhatsApp?: (templateId: string | null) => void;
 }
 
-export const CustomerJourney = ({ contactId, onResendWhatsApp }: CustomerJourneyProps) => {
+export const CustomerJourney = ({ contactId, refreshKey, onResendWhatsApp }: CustomerJourneyProps) => {
   const [timeline, setTimeline] = useState<TimelineItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [expandedEmails, setExpandedEmails] = useState<Set<string>>(new Set());
@@ -158,6 +178,11 @@ export const CustomerJourney = ({ contactId, onResendWhatsApp }: CustomerJourney
       supabase.removeChannel(whatsappChannel);
     };
   }, [contactId]);
+
+  useEffect(() => {
+    if (refreshKey) fetchTimeline();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [refreshKey]);
 
   const fetchTimeline = async () => {
     try {
@@ -267,6 +292,59 @@ export const CustomerJourney = ({ contactId, onResendWhatsApp }: CustomerJourney
         (profilesData || []).forEach((p: any) => profileMap.set(p.id, { first_name: p.first_name, last_name: p.last_name }));
       }
 
+      // Stage changes (pipeline_movement_history), shown only for organisations
+      // with settings.journey_changes.enabled (RMPL).
+      let stageItems: TimelineItem[] = [];
+      const { data: moves } = await supabase
+        .from("pipeline_movement_history")
+        .select("id, org_id, from_stage_id, to_stage_id, days_in_previous_stage, moved_at, moved_by")
+        .eq("contact_id", contactId)
+        .order("moved_at", { ascending: false });
+      if (moves && moves.length > 0) {
+        const { data: org } = await supabase
+          .from("organizations")
+          .select("settings")
+          .eq("id", (moves[0] as any).org_id)
+          .single();
+        if ((org?.settings as any)?.journey_changes?.enabled) {
+          const stageIds = Array.from(new Set(moves.flatMap((m: any) => [m.from_stage_id, m.to_stage_id]).filter(Boolean)));
+          const moverIds = Array.from(new Set(moves.map((m: any) => m.moved_by).filter(Boolean)));
+          const [{ data: stages }, { data: movers }] = await Promise.all([
+            stageIds.length
+              ? supabase.from("pipeline_stages").select("id, name").in("id", stageIds)
+              : Promise.resolve({ data: [] as any[] }),
+            moverIds.length
+              ? supabase.from("profiles").select("id, first_name, last_name").in("id", moverIds)
+              : Promise.resolve({ data: [] as any[] }),
+          ]);
+          const stageName = new Map((stages || []).map((st: any) => [st.id, st.name]));
+          const moverName = new Map((movers || []).map((p: any) => [p.id, `${p.first_name ?? ""} ${p.last_name ?? ""}`.trim()]));
+          stageItems = moves.map((m: any) => ({
+            id: `stage-${m.id}`,
+            type: 'stage' as const,
+            timestamp: m.moved_at,
+            stage: {
+              id: m.id,
+              moved_at: m.moved_at,
+              from_stage: m.from_stage_id ? stageName.get(m.from_stage_id) ?? null : null,
+              to_stage: m.to_stage_id ? stageName.get(m.to_stage_id) ?? null : null,
+              days_in_previous_stage: m.days_in_previous_stage,
+              moved_by_name: m.moved_by ? moverName.get(m.moved_by) || null : null,
+            },
+          }));
+        }
+      }
+
+      // Every other change to the contact (fields, phones, emails, owner). The
+      // function returns nothing unless the organisation has journey_changes on.
+      const { data: changeRows } = await (supabase as any).rpc("get_contact_changes", { p_contact_id: contactId });
+      const changeItems: TimelineItem[] = ((changeRows as ContactChange[]) || []).map((ch) => ({
+        id: `change-${ch.id}`,
+        type: 'change' as const,
+        timestamp: ch.occurred_at,
+        change: ch,
+      }));
+
       // Merge and create unified timeline.
       // Skip activity_type='whatsapp' contact_activities rows — the same send
       // is rendered from whatsapp_messages which carries the real delivery status.
@@ -294,7 +372,7 @@ export const CustomerJourney = ({ contactId, onResendWhatsApp }: CustomerJourney
       }));
 
       // Combine and sort by timestamp (newest first)
-      const combinedTimeline = [...activityItems, ...emailItems, ...whatsappItems].sort(
+      const combinedTimeline = [...activityItems, ...emailItems, ...whatsappItems, ...stageItems, ...changeItems].sort(
         (a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime()
       );
 
@@ -607,6 +685,95 @@ export const CustomerJourney = ({ contactId, onResendWhatsApp }: CustomerJourney
                 </Card>
 
                 {/* Connector line to next item */}
+                {index < timeline.length - 1 && (
+                  <div className="absolute left-8 top-12 w-0.5 h-6 bg-border" />
+                )}
+              </div>
+            );
+          }
+
+          if (item.type === 'stage' && item.stage) {
+            const st = item.stage;
+            return (
+              <div key={item.id} className="relative pl-20">
+                <div className="absolute left-4 w-8 h-8 rounded-full bg-indigo-500 flex items-center justify-center shadow-lg">
+                  <ArrowRight className="h-4 w-4 text-white" />
+                </div>
+                <Card className="p-4 hover:shadow-md transition-shadow">
+                  <div className="flex items-start justify-between mb-2">
+                    <div>
+                      <h4 className="font-semibold text-sm">Stage changed</h4>
+                      <div className="flex items-center gap-2 mt-1 flex-wrap">
+                        <Badge variant="secondary" className="text-xs">{st.from_stage ?? "No stage"}</Badge>
+                        <ArrowRight className="h-3 w-3 text-muted-foreground" />
+                        <Badge variant="default" className="text-xs">{st.to_stage ?? "No stage"}</Badge>
+                      </div>
+                    </div>
+                    <div className="text-right whitespace-nowrap">
+                      <div className="text-xs font-medium text-foreground">
+                        {format(new Date(st.moved_at), 'MMM d, yyyy h:mm a')}
+                      </div>
+                      <div className="text-xs text-muted-foreground">
+                        {formatDistanceToNow(new Date(st.moved_at), { addSuffix: true })}
+                      </div>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-4 text-xs text-muted-foreground">
+                    {st.moved_by_name && <span>By {st.moved_by_name}</span>}
+                    {st.days_in_previous_stage != null && st.from_stage && (
+                      <span>{st.days_in_previous_stage} {st.days_in_previous_stage === 1 ? "day" : "days"} in {st.from_stage}</span>
+                    )}
+                  </div>
+                </Card>
+                {index < timeline.length - 1 && (
+                  <div className="absolute left-8 top-12 w-0.5 h-6 bg-border" />
+                )}
+              </div>
+            );
+          }
+
+          if (item.type === 'change' && item.change) {
+            const ch = item.change;
+            const show = (v: string | null) => (v === null || v === "" ? "empty" : v);
+            return (
+              <div key={item.id} className="relative pl-20">
+                <div className="absolute left-4 w-8 h-8 rounded-full bg-slate-500 flex items-center justify-center shadow-lg">
+                  <Pencil className="h-4 w-4 text-white" />
+                </div>
+                <Card className="p-4 hover:shadow-md transition-shadow">
+                  <div className="flex items-start justify-between mb-2">
+                    <h4 className="font-semibold text-sm">Contact updated</h4>
+                    <div className="text-right whitespace-nowrap">
+                      <div className="text-xs font-medium text-foreground">
+                        {format(new Date(ch.occurred_at), 'MMM d, yyyy h:mm a')}
+                      </div>
+                      <div className="text-xs text-muted-foreground">
+                        {formatDistanceToNow(new Date(ch.occurred_at), { addSuffix: true })}
+                      </div>
+                    </div>
+                  </div>
+                  <div className="space-y-1.5 mb-2">
+                    {ch.changes.map((c, i) => (
+                      <div key={i} className="text-sm">
+                        <span className="font-medium">{c.label}: </span>
+                        {c.old === null || c.old === "" ? (
+                          <span className="text-foreground break-words">{c.label === "Phone" || c.label === "Email" ? "added " : "set to "}{show(c.new)}</span>
+                        ) : c.new === null || c.new === "" ? (
+                          <span className="text-muted-foreground break-words">removed <span className="line-through">{c.old}</span></span>
+                        ) : (
+                          <span className="break-words">
+                            <span className="text-muted-foreground line-through">{c.old}</span>
+                            <span className="text-muted-foreground"> → </span>
+                            <span className="text-foreground">{c.new}</span>
+                          </span>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                  {ch.actor_name && (
+                    <div className="text-xs text-muted-foreground">By {ch.actor_name}</div>
+                  )}
+                </Card>
                 {index < timeline.length - 1 && (
                   <div className="absolute left-8 top-12 w-0.5 h-6 bg-border" />
                 )}
