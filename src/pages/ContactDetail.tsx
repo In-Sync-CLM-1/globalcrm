@@ -411,6 +411,7 @@ export default function ContactDetail() {
                 <TabsContent value="journey" className="space-y-4">
                   <CustomerJourney
                     contactId={id!}
+                    refreshKey={(contact as any).updated_at}
                     onResendWhatsApp={(templateId) => {
                       setResendTemplateId(templateId);
                       setIsWhatsAppOpen(true);
