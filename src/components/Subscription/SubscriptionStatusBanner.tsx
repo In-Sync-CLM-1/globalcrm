@@ -40,8 +40,11 @@ export default function SubscriptionStatusBanner() {
   const { data: trialInfo } = useQuery({
     queryKey: ["subscription-trial-check", effectiveOrgId],
     queryFn: async () => {
-      const { data: org } = await supabase.from("organizations").select("created_at").eq("id", effectiveOrgId).maybeSingle();
+      const { data: org } = await supabase.from("organizations").select("created_at, settings").eq("id", effectiveOrgId).maybeSingle();
       if (!org?.created_at) return null;
+      // Orgs that are not on the self-serve trial (e.g. RMPL, signing in by SSO)
+      // set settings.billing.hide_trial_banner = true.
+      if ((org.settings as any)?.billing?.hide_trial_banner) return null;
       const trialEndsAt = addDays(new Date(org.created_at), TRIAL_DAYS);
       const daysLeft = differenceInCalendarDays(trialEndsAt, new Date());
       return { trialEndsAt, daysLeft, ended: daysLeft < 0 };
