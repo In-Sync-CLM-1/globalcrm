@@ -24,7 +24,7 @@ export function WorksyncLaunchButton({ onNavigate }: { onNavigate?: () => void }
 
   return (
     <>
-      <div className="pt-3 pb-1 px-2">
+      <div className="menu-head pt-3 pb-1 px-2">
         <p className="text-[10px] font-semibold uppercase tracking-wider text-sidebar-primary">Tools</p>
       </div>
       <button
