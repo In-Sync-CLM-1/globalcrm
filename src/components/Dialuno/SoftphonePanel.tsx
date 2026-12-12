@@ -13,6 +13,7 @@ import type { PhoneCallTarget } from "@/components/PhoneApp/PhoneCallDialog";
 import type { DialixaCallState, PanelLine } from "./DialixaProvider";
 import { useDialixaStatus } from "@/hooks/useDialixa";
 import { QuickCallForm } from "./QuickCall";
+import { useFullPhones } from "@/hooks/useFullPhoneView";
 
 const LINE: Record<PanelLine, { text: string; dot: string }> = {
   ready: { text: "Ready for calls", dot: "bg-emerald-500" },
@@ -52,7 +53,10 @@ interface Props {
   onTone: (t: string) => void;
 }
 
-/** The softphone at the bottom of every screen. It shows the contact's name, never the number. */
+/**
+ * The softphone at the bottom of every screen. It shows the contact's name; in a bulk call (Ajimos, owner 12 Dec 2026)
+ * also the number being dialled, read through view_contact_phones, which only returns numbers the caller may see and logs each view.
+ */
 export function SoftphonePanel(p: Props) {
   const { call, line } = p;
   const { pathname } = useLocation();
@@ -70,6 +74,10 @@ export function SoftphonePanel(p: Props) {
     const t = window.setInterval(() => setNow(Date.now()), 1000);
     return () => window.clearInterval(t);
   }, [phase]);
+
+  const bulkContactId = call?.bulk && call.contact?.id ? call.contact.id : null;
+  const { phoneFor } = useFullPhones(bulkContactId ? [bulkContactId] : []);
+  const number = bulkContactId ? phoneFor(bulkContactId) : null;
 
   if (pathname === "/" || pathname === "/login") return null;
   const name = call?.contact?.name || "Unknown number";
@@ -101,6 +109,7 @@ export function SoftphonePanel(p: Props) {
       )}
 
       {call && phase !== "next" && <p className="pt-3 text-base font-semibold">{name}</p>}
+      {call && phase !== "next" && number && <p className="font-mono text-sm tabular-nums text-muted-foreground">{number}</p>}
 
       {(phase === "starting" || phase === "ringing") && (
         <>
@@ -165,7 +174,7 @@ export function SoftphonePanel(p: Props) {
         </>
       )}
 
-      {phase === "next" && <NextCall key={call?.contact?.id} name={name} onAdvance={p.onAdvance} stopLabel={call?.auto ? "Take a break" : "Stop calling"} onStop={call?.auto ? p.onTakeBreak : p.onClose} />}
+      {phase === "next" && <NextCall key={call?.contact?.id} name={name} number={number} onAdvance={p.onAdvance} stopLabel={call?.auto ? "Take a break" : "Stop calling"} onStop={call?.auto ? p.onTakeBreak : p.onClose} />}
     </Card>
   );
 }
@@ -260,7 +269,7 @@ function Outcome({ callId, answeredElsewhere, autoNoAnswer, next, onSkip, onSave
   );
 }
 
-function NextCall({ name, onAdvance, stopLabel, onStop }: { name: string; onAdvance: () => void; stopLabel: string; onStop: () => void }) {
+function NextCall({ name, number, onAdvance, stopLabel, onStop }: { name: string; number: string | null; onAdvance: () => void; stopLabel: string; onStop: () => void }) {
   const { data: status } = useDialixaStatus();
   const [left, setLeft] = useState(status?.next_call_gap ?? NEXT_DELAY);
   useEffect(() => {
@@ -271,7 +280,7 @@ function NextCall({ name, onAdvance, stopLabel, onStop }: { name: string; onAdva
   }, [left]);
   return (
     <div className="space-y-3 pt-3">
-      <p className="text-sm">Calling <b>{name}</b> in {Math.max(left, 0)}…</p>
+      <p className="text-sm">Calling <b>{name}</b>{number && <> on <span className="font-mono tabular-nums">{number}</span></>} in {Math.max(left, 0)}…</p>
       <Button variant="outline" className="w-full" onClick={onStop}>{stopLabel}</Button>
     </div>
   );
