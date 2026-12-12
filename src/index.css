@@ -461,3 +461,10 @@
   }
 }
 
+
+/* Side menu: hide a section heading when none of its items are shown
+   (for example when the View Controller switches them all off for a person). */
+.menu-head:has(+ .menu-head),
+.menu-head:last-child {
+  display: none;
+}

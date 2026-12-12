@@ -278,7 +278,7 @@ function DashboardLayout({ children }: DashboardLayoutProps) {
               {/* Platform admin: only show Platform link */}
               {isPlatformAdmin && (
                 <>
-                  <div className="pt-3 pb-1 px-2">
+                  <div className="menu-head pt-3 pb-1 px-2">
                     <p className="text-[10px] font-semibold uppercase tracking-wider text-sidebar-primary">
                       Platform
                     </p>
@@ -403,7 +403,7 @@ function DashboardLayout({ children }: DashboardLayoutProps) {
                 <>
               {/* Dashboards & Reports Section */}
               {showDashboardsSection && (
-                <div className="pt-3 pb-1 px-2">
+                <div className="menu-head pt-3 pb-1 px-2">
                   <p className="text-[10px] font-semibold uppercase tracking-wider text-sidebar-primary">
                     Dashboards
                   </p>
@@ -434,7 +434,7 @@ function DashboardLayout({ children }: DashboardLayoutProps) {
 
               {/* Operations Section */}
               {showOperationsSection && (
-                <div className="pt-3 pb-1 px-2">
+                <div className="menu-head pt-3 pb-1 px-2">
                   <p className="text-[10px] font-semibold uppercase tracking-wider text-sidebar-primary">
                     Operations
                   </p>
@@ -487,7 +487,7 @@ function DashboardLayout({ children }: DashboardLayoutProps) {
 
               {(canAccessFeature("campaigns_whatsapp") || canAccessFeature("campaigns_email")) && (
                 <>
-                  <div className="pt-3 pb-1 px-2">
+                  <div className="menu-head pt-3 pb-1 px-2">
                     <p className="text-[10px] font-semibold uppercase tracking-wider text-sidebar-primary">
                       Campaigns
                     </p>
@@ -557,7 +557,7 @@ function DashboardLayout({ children }: DashboardLayoutProps) {
 
               {/* HR Section */}
               {((canAccessFeature("attendance") && !isGaming) || canAccessFeature("leave_management")) && (
-                <div className="pt-3 pb-1 px-2">
+                <div className="menu-head pt-3 pb-1 px-2">
                   <p className="text-[10px] font-semibold uppercase tracking-wider text-sidebar-primary">
                     HR
                   </p>
@@ -586,7 +586,7 @@ function DashboardLayout({ children }: DashboardLayoutProps) {
 
               {canAccessFeature("clients") && (
                 <>
-                  <div className="pt-3 pb-1 px-2">
+                  <div className="menu-head pt-3 pb-1 px-2">
                     <p className="text-[10px] font-semibold uppercase tracking-wider text-sidebar-primary">
                       Clients
                     </p>
@@ -605,7 +605,7 @@ function DashboardLayout({ children }: DashboardLayoutProps) {
 
               {showManagementSection && (
                 <>
-                  <div className="pt-3 pb-1 px-2">
+                  <div className="menu-head pt-3 pb-1 px-2">
                     <p className="text-[10px] font-semibold uppercase tracking-wider text-sidebar-primary">
                       Management
                     </p>
@@ -697,7 +697,7 @@ function DashboardLayout({ children }: DashboardLayoutProps) {
               {isAdmin && (
                 <>
                   {showAdminMainSection && (
-                    <div className="pt-3 pb-1 px-2">
+                    <div className="menu-head pt-3 pb-1 px-2">
                       <p className="text-[10px] font-semibold uppercase tracking-wider text-sidebar-primary">
                         Admin
                       </p>
@@ -771,7 +771,7 @@ function DashboardLayout({ children }: DashboardLayoutProps) {
                   )}
 
                   {showAdminCommunicationSection && (
-                    <div className="pt-3 pb-1 px-2">
+                    <div className="menu-head pt-3 pb-1 px-2">
                       <p className="text-[10px] font-semibold uppercase tracking-wider text-sidebar-primary">
                         Comms
                       </p>
@@ -806,7 +806,7 @@ function DashboardLayout({ children }: DashboardLayoutProps) {
               {isAdmin && (
                 <>
                   {canAccessFeature("connectors") && (
-                    <div className="pt-3 pb-1 px-2">
+                    <div className="menu-head pt-3 pb-1 px-2">
                       <p className="text-[10px] font-semibold uppercase tracking-wider text-sidebar-primary">
                         Integrations
                       </p>
