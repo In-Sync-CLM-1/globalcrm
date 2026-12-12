@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { Check, ChevronDown, Clock, Loader2, LogOut, Users } from "lucide-react";
 import { useAuth } from "@/contexts/AuthProvider";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
@@ -30,6 +31,7 @@ export function AttendanceBox() {
   const me = useMyAttendance(true);
   const { busy, run, call } = useAttendanceAction();
   const [asking, setAsking] = useState(false);
+  const [sure, setSure] = useState(false);
   const [mine, setMine] = useState(false);
   const [team, setTeam] = useState(false);
   const day = me.data?.day ?? null;
@@ -64,7 +66,7 @@ export function AttendanceBox() {
                 ))}
               </DropdownMenuContent>
             </DropdownMenu>
-            <button type="button" disabled={busy} onClick={() => setAsking(true)}
+            <button type="button" disabled={busy} onClick={() => { setSure(false); setAsking(true); }}
               className="flex h-8 shrink-0 items-center gap-1 rounded-md border border-sidebar-border px-2 text-xs font-medium text-sidebar-foreground hover:bg-sidebar-accent disabled:opacity-60">
               <LogOut size={12} />Sign off
             </button>
@@ -102,9 +104,14 @@ export function AttendanceBox() {
               {" "}You cannot sign in again for the same day.
             </AlertDialogDescription>
           </AlertDialogHeader>
+          <label className="flex cursor-pointer items-center gap-2 rounded-md border p-3 text-sm font-medium">
+            <Checkbox checked={sure} onCheckedChange={(v) => setSure(v === true)} />
+            Yes, I am done for the day
+          </label>
           <AlertDialogFooter>
-            <AlertDialogCancel>Keep working</AlertDialogCancel>
-            <AlertDialogAction onClick={() => run(() => call("ajimos_sign_off"), "You are signed off")}>Sign off</AlertDialogAction>
+            <AlertDialogCancel autoFocus>Keep working</AlertDialogCancel>
+            <AlertDialogAction disabled={!sure} className={buttonVariants({ variant: "destructive" })}
+              onClick={() => run(() => call("ajimos_sign_off"), "You are signed off")}>Sign off</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
